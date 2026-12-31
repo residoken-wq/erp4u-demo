@@ -1,7 +1,7 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import dayjs from 'dayjs';
-import { createSalesPageGate, salesPageFallback, salesPageParams, type SalesPageFilters } from '../salesPage.ts';
+import { createSalesPageGate, salesPageFallback, salesPageParams, type SalesPageFilters, type SalesKpiState } from '../salesPage.ts';
 
 const filters: SalesPageFilters = {
     searchText: '', dateRange: [null, null], group: 'ALL', statuses: [], source: 'ALL',
@@ -31,51 +31,74 @@ it('backs up only on empty pages and always makes progress even with a stale tot
     assert.equal(salesPageFallback(1, 10, empty), 1);
 });
 
-it('ignores late data and errors, including while the new search is debouncing', () => {
-    const gate = createSalesPageGate();
+it('ignores stale pages and KPI responses arriving after the next filter', async () => {
+    const states: SalesKpiState[] = [];
+    let finish!: (value: typeof kpi) => void;
+    const slow = new Promise<typeof kpi>(resolve => { finish = resolve; });
+    const gate = createSalesPageGate(async params => params.q ? kpi : slow, state => states.push(state));
     const old = gate.begin(first);
+    assert.deepEqual(old.params, { ...first, with_kpi: 0 });
+    assert.equal(old.accept(pageData), pageData);
+    const pending = old.loadKpi();
     const latest = gate.begin({ ...first, q: 'Demo' });
     old.cancel();
-    assert.equal(latest.current(), true);
-    latest.accept({ ...pageData, kpi });
     assert.equal(old.current(), false);
-    assert.equal(old.accept({ ...pageData, kpi: { ...kpi, count: 999 } }), undefined);
-    const next = gate.begin({ ...first, q: 'Demo', page: 2 });
-    assert.equal(next.accept(pageData)?.kpi, kpi);
-    gate.reset();
-    assert.equal(next.current(), false);
-    assert.equal(next.accept(pageData), undefined);
-    const pending = gate.begin(first);
-    pending.cancel();
-    assert.equal(pending.current(), false);
+    assert.equal(old.accept(pageData), undefined);
+    assert.equal(latest.accept(pageData), pageData);
+    await latest.loadKpi();
+    finish({ ...kpi, count: 999 });
+    await pending;
+    assert.equal(states[states.length - 1], kpi);
+    gate.begin(first);
+    assert.equal(states[states.length - 1], 'loading');
+    latest.cancel();
+    assert.equal(latest.current(), false);
 });
 
-it('retains only KPI on a page turn, using fresh rows, total and groups', () => {
-    const gate = createSalesPageGate();
+it('shares pending and completed KPI across pages and refreshes after reset', async () => {
+    const calls: unknown[] = [];
+    const states: SalesKpiState[] = [];
+    const gate = createSalesPageGate(async params => {
+        calls.push(params);
+        return kpi;
+    }, state => states.push(state));
     const start = gate.begin(first);
-    assert.deepEqual(start.params, first);
-    start.accept({ ...pageData, kpi });
+    assert.equal(start.accept(pageData), pageData);
+    assert.equal(calls.length, 0);
+    const pending = start.loadKpi();
+    start.cancel();
     const second = gate.begin({ ...first, page: 2 });
     assert.deepEqual(second.params, { ...first, page: 2, with_kpi: 0 });
     const changed = { items: [{ id: 11 }], total: 24, groups: [{ ...pageData.groups[0], count: 49 }] };
-    assert.deepEqual(second.accept(changed), { ...changed, kpi });
-    const newer = { ...kpi, count: 24 };
-    assert.equal(gate.begin(first).accept({ ...pageData, kpi: newer })?.kpi, newer);
+    assert.equal(second.accept(changed), changed);
+    await second.loadKpi();
+    await pending;
+    await gate.begin(first).loadKpi();
+    assert.deepEqual(calls, [{ ...first, with_kpi: 'only' }]);
+    assert.equal(states[states.length - 1], kpi);
+    gate.reset();
+    const reload = gate.begin(first);
+    assert.equal(states[states.length - 1], 'loading');
+    await reload.loadKpi();
+    assert.equal(calls.length, 2);
 });
 
-it('requires a fresh KPI for filters, size, retry and after a mutation even when switching pages', () => {
-    for (const params of [first, { ...first, page: 2, page_size: 20 }, { ...first, page: 2, q: 'Demo' }]) {
-        const gate = createSalesPageGate();
-        gate.begin(first).accept({ ...pageData, kpi });
-        assert.deepEqual(gate.begin(params).params, params);
-    }
-    const gate = createSalesPageGate();
-    gate.begin(first).accept({ ...pageData, kpi });
-    const pending = gate.begin({ ...first, page: 2 });
-    gate.reset();
-    assert.equal(pending.accept(pageData), undefined);
-    const reload = gate.begin({ ...first, page: 3 });
-    assert.equal('with_kpi' in reload.params, false);
-    assert.throws(() => reload.accept(pageData));
-    assert.deepEqual(gate.begin(first).params, first);
+it('keeps the page usable after KPI failure and retries only KPI', async () => {
+    let attempts = 0;
+    const states: SalesKpiState[] = [];
+    const gate = createSalesPageGate(async () => {
+        if (++attempts === 1) throw new Error('offline');
+        return kpi;
+    }, state => states.push(state));
+    const request = gate.begin(first);
+    const rows = request.accept(pageData);
+    await request.loadKpi();
+    assert.equal(states[states.length - 1], 'error');
+    assert.equal(rows, pageData);
+    assert.equal(request.current(), true);
+    const retry = gate.retry();
+    assert.equal(states[states.length - 1], 'loading');
+    await retry;
+    assert.equal(states[states.length - 1], kpi);
+    assert.equal(attempts, 2);
 });

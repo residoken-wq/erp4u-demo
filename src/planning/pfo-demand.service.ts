@@ -33,8 +33,23 @@ export class PfoDemandService {
                     SalesOrderStatus.DEPOSITED,
                 ]),
             },
+            select: {
+                id: true, order_code: true, customer_name: true, status: true,
+                delivery_date: true, total_amount: true, shipping_address: true,
+                receiver_name: true, receiver_phone: true,
+                customer: { id: true, name: true },
+                items: {
+                    id: true, sku: true, quantity: true, booking_status: true, product_id: true,
+                    product: {
+                        id: true, name: true, sku: true, product_type: true,
+                        approved_booking_stock: true, booking_stock: true,
+                    },
+                },
+                pfos: { id: true },
+                deliveries: { id: true, status: true, items: { id: true, sku: true, quantity: true } },
+            },
             relations: ['customer', 'items', 'items.product', 'pfos', 'deliveries', 'deliveries.items'],
-            order: { delivery_date: 'ASC' }
+            order: { delivery_date: 'ASC', id: 'ASC' }
         });
 
         const filteredOrders = suggestionOrders(orders, true);
@@ -51,17 +66,9 @@ export class PfoDemandService {
                 ),
             ),
         ];
-        const comboComponentsMap = new Map<string, any[]>();
-        if (comboSkus.length > 0) {
-            if (typeof this.productsService.getComboComponentsBySkus === 'function') {
-                const loaded = await this.productsService.getComboComponentsBySkus(comboSkus);
-                loaded.forEach((v, k) => comboComponentsMap.set(k, v));
-            } else {
-                for (const sku of comboSkus) {
-                    comboComponentsMap.set(sku, await this.productsService.getComboComponents(sku));
-                }
-            }
-        }
+        const comboComponentsMap = comboSkus.length
+            ? await this.productsService.getComboComponentsBySkus(comboSkus, true)
+            : new Map();
 
         // Collect only product IDs referenced by order items and combo children
         const neededProductIds = new Set<number>();
@@ -162,7 +169,12 @@ export class PfoDemandService {
                 if (availableStock < Number(item.quantity)) canFulfill = false;
                 
                 enrichedItems.push({
-                    ...item,
+                    id: item.id,
+                    sku: item.sku,
+                    quantity: item.quantity,
+                    booking_status: item.booking_status,
+                    product_id: item.product_id,
+                    product: product && { id: product.id, name: product.name },
                     available_stock_tp: stock,
                     total_stock: totalStock,
                     approved_booking_stock: approvedBooking,
@@ -171,12 +183,18 @@ export class PfoDemandService {
                 });
             }
 
-            if (!o.customer_name && o.customer) {
-                o.customer_name = o.customer.name;
-            }
             const has_pending_export = o.deliveries && o.deliveries.some((d: any) => d.status === 'PENDING_EXPORT');
-            enrichedOrders.push({ 
-                ...o, 
+            enrichedOrders.push({
+                id: o.id,
+                order_code: o.order_code,
+                customer_name: !o.customer_name && o.customer ? o.customer.name : o.customer_name,
+                customer: o.customer && { name: o.customer.name },
+                status: o.status,
+                delivery_date: o.delivery_date,
+                total_amount: o.total_amount,
+                shipping_address: o.shipping_address,
+                receiver_name: o.receiver_name,
+                receiver_phone: o.receiver_phone,
                 items: enrichedItems, 
                 can_fulfill_stock: (totalItems > 0 && canFulfill),
                 has_pending_export 

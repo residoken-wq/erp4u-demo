@@ -27,6 +27,7 @@ import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, Mo
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import api from '../utils/api';
+import { useOrderSearch } from '../hooks/useOrderSearch';
 import { companyBrand } from '../utils/companyBrandHelper';
 import dayjs from 'dayjs';
 import { useOrderPaymentHistory } from '../hooks/useOrderPaymentHistory';
@@ -55,6 +56,7 @@ import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
 import { canFetchOrderZnsLog } from '../utils/premiumGuards';
 import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
+import { withOrderCustomer } from '../utils/salesDetailLookup';
 import { cleanComboDescription } from '../utils/productDescription';
 import { formatInvoiceDate, formatVnDate, toVnDateString, vnCalendarDay, formatVnDateTime } from '../utils/dateUtils';
 import { orderDateForSave } from '../utils/orderDate';
@@ -148,7 +150,7 @@ const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, or
 };
 
 
-const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCreated, initialData, customers, customerState, onReloadCustomers, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
+const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCreated, initialData, customers: customerCatalog, customerState, onReloadCustomers, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
     const productCatalogUnavailable = productsLoading || (productsError && products.length === 0);
     const navigate = useNavigate();
     const isPage = variant === 'page';
@@ -218,10 +220,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
     const [copyQuotationModalOpen, setCopyQuotationModalOpen] = useState(false);
     const [quoteDetailsCache, setQuoteDetailsCache] = useState<Record<number, any>>({});
     const [loadingQuoteId, setLoadingQuoteId] = useState<number | null>(null);
-    const [allSalesList, setAllSalesList] = useState<any[]>([]);
     const [selectedCopyCustomer, setSelectedCopyCustomer] = useState<number | 'ALL'>('ALL');
-    const [copySearchText, setCopySearchText] = useState<string>('');
-    const [loadingQuotesList, setLoadingQuotesList] = useState(false);
+    const copyOrders = useOrderSearch(copyQuotationModalOpen, 8, selectedCopyCustomer, initialData?.id);
 
     // Zalo ZNS State & Permissions (requires MARKETING package + SALES:view/update)
     const { isEnabled, loading: entitlementsLoading } = useEntitlements();
@@ -244,6 +244,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
     const canCreateFinance = usePermission('FINANCE', 'create');
     const [createdOrderForCredit, setCreatedOrderForCredit] = useState<any>(null);
     const activeInitialData = initialData?.id ? initialData : (createdOrderForCredit ?? initialData);
+    const customers = React.useMemo(() => withOrderCustomer(customerCatalog, activeInitialData), [customerCatalog, activeInitialData]);
     const [newOrderCreditBalance, setNewOrderCreditBalance] = useState<number>(0);
     const [rememberCreditOffset, setRememberCreditOffset] = useState<boolean>(false);
     const [pendingCreditModalAfterCreate, setPendingCreditModalAfterCreate] = useState<boolean>(false);
@@ -921,7 +922,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                 openedOrderDate.current = orderDate.format('YYYY-MM-DD');
                 form.setFieldsValue({
                     ...initialData,
-                    customer_id: initialData.customer?.id,
+                    customer_id: initialData.customer?.id ?? initialData.customer_id,
                     assigned_to_id: initialData.assigned_to?.id, // Map assigned user
                     order_date: orderDate,
                     delivery_date: initialData.delivery_date ? dayjs(initialData.delivery_date) : null,
@@ -1243,24 +1244,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
         }
     };
 
-    const handleOpenCopyModal = async () => {
+    const handleOpenCopyModal = () => {
+        const id = Number(form.getFieldValue('customer_id') ?? initialData?.customer_id ?? initialData?.customer?.id);
+        setSelectedCopyCustomer(id > 0 ? id : 'ALL');
+        copyOrders.search('');
         setCopyQuotationModalOpen(true);
-        setLoadingQuotesList(true);
-        try {
-            const currentCustId = form.getFieldValue('customer_id') || initialData?.customer_id || initialData?.customer?.id;
-            const res = await api.get('/sales?lite=1');
-            const all = Array.isArray(res.data) ? res.data : [];
-            setAllSalesList(all);
-            if (currentCustId && currentCustId !== -1) {
-                setSelectedCopyCustomer(currentCustId);
-            } else {
-                setSelectedCopyCustomer('ALL');
-            }
-        } catch (e) {
-            message.error('Không thể tải danh sách đơn/báo giá');
-        } finally {
-            setLoadingQuotesList(false);
-        }
     };
 
     const handleExpandQuote = async (expanded: boolean, record: any) => {
@@ -1980,9 +1968,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                                             ...(initialData?.isInternal ? [{ label: 'NỘI BỘ', value: -1 }] : []),
                                             // Đơn cũ có khách đã ngừng dùng: vẫn hiện tên thay vì id
                                             ...withCurrentCatalogOption(
-                                                customers.map((c: any) => ({ label: `${c.name} - ${c.phone}`, value: c.id })),
-                                                initialData?.customer?.id,
-                                                initialData?.customer,
+                                                customerCatalog.map((c: any) => ({ label: `${c.name} - ${c.phone || 'Chưa có SĐT'}`, value: c.id })),
+                                                activeInitialData?.customer?.id ?? activeInitialData?.customer_id,
+                                                { ...activeInitialData?.customer, name: activeInitialData?.customer?.name || activeInitialData?.customer_name },
                                             )
                                         ]}
                                         disabled={lockedQuote || initialData?.isInternal}
@@ -2061,7 +2049,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                             <Col xs={24} sm={8}><Form.Item name="delivery_date" label={isMobile ? 'Ngày giao' : 'Ngày giao dự kiến'}><DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" /></Form.Item></Col>
                             <Col xs={24} sm={8}>
                                 <Form.Item name="assigned_to_id" label={isMobile ? 'Phụ trách' : 'Nhân sự phụ trách'}>
-                                    <Select allowClear showSearch optionFilterProp="label" options={users.map(u => ({ label: u.full_name || u.username, value: u.id }))} placeholder="Chọn NV" />
+                                    <Select allowClear showSearch optionFilterProp="label" options={withCurrentCatalogOption(
+                                        users.map(u => ({ label: u.full_name || u.username, value: u.id })),
+                                        initialData?.assigned_to?.id,
+                                        { name: initialData?.assigned_to?.full_name || initialData?.assigned_to?.username },
+                                    )} placeholder="Chọn NV" />
                                 </Form.Item>
                             </Col>
                         </Row>
@@ -2957,7 +2949,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                         <Select
                             style={{ width: '100%' }}
                             value={selectedCopyCustomer}
-                            onChange={setSelectedCopyCustomer}
+                            onChange={id => { setSelectedCopyCustomer(id); copyOrders.setPage(1); }}
                             showSearch
                             optionFilterProp="label"
                             options={[
@@ -2970,16 +2962,16 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                         <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Tìm mã đơn / tên khách:</div>
                         <Input
                             placeholder="Nhập mã SO / báo giá..."
-                            value={copySearchText}
-                            onChange={e => setCopySearchText(e.target.value)}
+                            value={copyOrders.q}
+                            onChange={e => copyOrders.search(e.target.value)}
                             allowClear
                             prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
                         />
                     </div>
                     <Button 
                         icon={<ReloadOutlined />} 
-                        loading={loadingQuotesList}
-                        onClick={handleOpenCopyModal} 
+                        loading={copyOrders.loading}
+                        onClick={copyOrders.reload}
                         style={{ alignSelf: 'flex-end' }}
                     >
                         Tải lại
@@ -2987,20 +2979,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                 </div>
 
                 <Table
-                    loading={loadingQuotesList}
-                    dataSource={allSalesList.filter(q => {
-                        if (initialData?.id && q.id === initialData.id) return false;
-                        if (selectedCopyCustomer !== 'ALL' && q.customer?.id !== selectedCopyCustomer) return false;
-                        if (copySearchText) {
-                            const matchCode = q.order_code?.toLowerCase().includes(copySearchText.toLowerCase());
-                            const matchName = q.customer?.name?.toLowerCase().includes(copySearchText.toLowerCase());
-                            if (!matchCode && !matchName) return false;
-                        }
-                        return true;
-                    })}
+                    loading={copyOrders.loading}
+                    dataSource={copyOrders.items}
                     rowKey="id"
                     size="small"
-                    pagination={{ pageSize: 8, showSizeChanger: true }}
+                    pagination={{ current: copyOrders.page, pageSize: copyOrders.pageSize, total: copyOrders.total,
+                        showSizeChanger: true, onChange: copyOrders.paginate }}
                     expandable={{
                         expandedRowRender: (record: any) => {
                             const detail = quoteDetailsCache[record.id];

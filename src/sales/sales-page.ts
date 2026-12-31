@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { SelectQueryBuilder } from 'typeorm';
 import { dateBoundsVN } from '../common/business-date';
+import { parseOrderCodes } from '../common/order-codes';
 import { SalesOrder, SalesOrderStatus } from './sales-order.entity';
 
 // Giữ thứ tự, nhãn và thành viên nhóm như salesOrderFilters trên SalesPage.
@@ -28,18 +29,22 @@ export interface SalesPageQuery {
     page: number;
     pageSize: number;
     q: string;
+    customerId?: number;
+    excludeId?: number;
+    codes?: string[];
     from?: string;
     to?: string;
     group: SalesGroup;
     status: string[];
     source: 'ALL' | 'WEBSITE';
     sort: typeof sorts[number];
-    withKpi: boolean;
+    withKpi: boolean | 'only';
 }
 
 export function parseSalesPageQuery(raw: Record<string, unknown>): SalesPageQuery | null {
     if (raw.page === undefined) return null;
     if (raw.lite !== undefined) throw new BadRequestException('page không dùng chung với lite');
+    if (raw.view !== undefined) throw new BadRequestException('page không dùng chung với view');
     const param = (name: string, fallback?: string) => {
         const value = raw[name] === undefined ? fallback : raw[name];
         if (value !== undefined && typeof value !== 'string') throw new BadRequestException(`${name} không hợp lệ`);
@@ -53,6 +58,9 @@ export function parseSalesPageQuery(raw: Record<string, unknown>): SalesPageQuer
         return n;
     };
     const page = positive('page', param('page'));
+    const customerId = raw.customer_id === undefined ? undefined : positive('customer_id', param('customer_id'));
+    const excludeId = raw.exclude_id === undefined ? undefined : positive('exclude_id', param('exclude_id'));
+    const codes = parseOrderCodes(raw.codes, 100);
     const pageSize = positive('page_size', param('page_size', '20'));
     if (pageSize > 100 || !Number.isSafeInteger((page - 1) * pageSize)) {
         throw new BadRequestException('page hoặc page_size vượt giới hạn');
@@ -77,11 +85,16 @@ export function parseSalesPageQuery(raw: Record<string, unknown>): SalesPageQuer
     const sort = sorts.find(s => s === sortName);
     if (!sort) throw new BadRequestException('sort không hợp lệ');
     const withKpi = param('with_kpi', '1');
-    if (withKpi !== '0' && withKpi !== '1') throw new BadRequestException('with_kpi không hợp lệ');
-    return { page, pageSize, q, from, to, group: group.value, status, source, sort, withKpi: withKpi === '1' };
+    if (withKpi !== '0' && withKpi !== '1' && withKpi !== 'only') throw new BadRequestException('with_kpi không hợp lệ');
+    return { page, pageSize, q, customerId, excludeId, codes, from, to, group: group.value, status, source, sort,
+        withKpi: withKpi === 'only' ? 'only' : withKpi === '1' };
 }
 
 export function searchSalesOrders(qb: SelectQueryBuilder<SalesOrder>, filter: SalesPageQuery) {
+    if (filter.customerId) qb.andWhere('owner.customer_id = :customerId', { customerId: filter.customerId });
+    if (filter.excludeId) qb.andWhere('owner.id <> :excludeId', { excludeId: filter.excludeId });
+    if (filter.codes) qb.andWhere('LOWER(TRIM(owner.order_code)) IN (:...codes)',
+        { codes: filter.codes.map(code => code.trim().toLowerCase()) });
     if (filter.q) {
         // findAll ưu tiên tên khách hiện tại, chỉ dùng tên lưu trên đơn khi thiếu tên khách.
         qb.leftJoin('owner.customer', 'buyer')

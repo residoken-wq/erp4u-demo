@@ -227,4 +227,185 @@ describe('SalesService.findAll', () => {
         );
         await expect(service.findAll(undefined, { status: ['NOPE'] })).rejects.toThrow(/không hợp lệ/);
     });
+
+    it('view=crm rejects invalid view or mixed query flags with 400 BadRequestException', () => {
+        const orderRepo = listRepo([]);
+        const transRepo = { find: jest.fn() };
+        const service = Object.assign(Object.create(SalesService.prototype), { orderRepo, transRepo }) as SalesService;
+        const controller = new SalesController(service);
+
+        for (const badView of ['', 'other', ['crm', 'other']] as any[]) {
+            expect(() =>
+                controller.findAll({ user: null }, undefined, undefined, { view: badView }, badView),
+            ).toThrow(BadRequestException);
+        }
+        expect(() =>
+            controller.findAll({ user: null }, '1', undefined, { view: 'crm', lite: '1' }, 'crm'),
+        ).toThrow(BadRequestException);
+        expect(() =>
+            controller.findAll({ user: null }, undefined, 'QUOTATION', { view: 'crm', status: 'QUOTATION' }, 'crm'),
+        ).toThrow(BadRequestException);
+        expect(() =>
+            controller.findAll({ user: null }, undefined, undefined, { page: '1', view: 'crm' }, 'crm'),
+        ).toThrow(BadRequestException);
+    });
+
+    it('view=crm matches lite=1 quotes and conversion set while selecting minimal order columns without payment/return queries', async () => {
+        const rawRows = [
+            {
+                id: 1, uuid: 'u1', order_code: 'BG-01', status: 'QUOTATION',
+                order_date: new Date('2026-02-01'), delivery_date: null, total_amount: 100,
+                customer_id: 101, customer_name: 'Khách hàng Demo 01', assigned_to_id: 2,
+                customer: { id: 101, name: 'Khách hàng Demo 01', phone: '0900000001', assigned_to_id: 2 },
+                assigned_to: { id: 2, full_name: 'Nhân viên Demo 02', username: 'staff02' },
+            },
+            {
+                id: 2, uuid: 'u2', order_code: 'BG-02', status: 'SO_CONFIRMED',
+                order_date: new Date('2026-02-02'), delivery_date: null, total_amount: 200,
+                customer_id: 102, customer_name: 'Khách hàng Demo 02', assigned_to_id: 2,
+                customer: { id: 102, name: 'Khách hàng Demo 02', phone: '0900000002', assigned_to_id: 2 },
+                assigned_to: { id: 2, full_name: 'Nhân viên Demo 02', username: 'staff02' },
+            },
+            {
+                id: 3, uuid: 'u3', order_code: 'BG-03', status: 'CANCELLED',
+                order_date: new Date('2026-02-03'), delivery_date: null, total_amount: 300,
+                customer_id: 103, customer_name: 'Khách hàng Demo 03', assigned_to_id: 2,
+                customer: { id: 103, name: 'Khách hàng Demo 03', phone: '0900000003', assigned_to_id: 2 },
+                assigned_to: { id: 2, full_name: 'Nhân viên Demo 02', username: 'staff02' },
+            },
+            {
+                id: 4, uuid: 'u4', order_code: 'SO-04', status: 'DEPOSITED',
+                order_date: new Date('2026-02-04'), delivery_date: null, total_amount: 400,
+                customer_id: 104, customer_name: 'Khách hàng Demo 04', assigned_to_id: 2,
+                customer: { id: 104, name: 'Khách hàng Demo 04', phone: '0900000004', assigned_to_id: 2 },
+                assigned_to: { id: 2, full_name: 'Nhân viên Demo 02', username: 'staff02' },
+            },
+            {
+                id: 5, uuid: 'u5', order_code: 'SO-05', status: 'CANCELLED',
+                order_date: new Date('2026-02-05'), delivery_date: null, total_amount: 500,
+                customer_id: 105, customer_name: 'Khách hàng Demo 05', assigned_to_id: 2,
+                customer: { id: 105, name: 'Khách hàng Demo 05', phone: '0900000005', assigned_to_id: 2 },
+                assigned_to: { id: 2, full_name: 'Nhân viên Demo 02', username: 'staff02' },
+            },
+        ];
+
+        const queries: any[] = [];
+        const createQueryBuilder = jest.fn(() => {
+            const q: any = {
+                setFindOptions: jest.fn().mockReturnThis(),
+                select: jest.fn().mockReturnThis(),
+                leftJoin: jest.fn().mockReturnThis(),
+                orderBy: jest.fn().mockReturnThis(),
+                addOrderBy: jest.fn().mockReturnThis(),
+                andWhere: jest.fn().mockReturnThis(),
+                getMany: jest.fn().mockResolvedValue(rawRows),
+            };
+            queries.push(q);
+            return q;
+        });
+        const transRepo = { find: jest.fn() };
+        const getOrderReturnProgressMap = jest.fn();
+        const service = Object.assign(Object.create(SalesService.prototype), {
+            orderRepo: { createQueryBuilder },
+            transRepo,
+            salesReturnSourceService: { getOrderReturnProgressMap },
+        }) as SalesService;
+        const controller = new SalesController(service);
+
+        const liteRows = (await service.findAll(undefined, { lite: true })) as any[];
+        const crm = (await controller.findAll({ user: null }, undefined, undefined, { view: 'crm' }, 'crm')) as {
+            quotes: any[];
+            orders: any[];
+        };
+
+        expect(transRepo.find).not.toHaveBeenCalled();
+        expect(getOrderReturnProgressMap).not.toHaveBeenCalled();
+
+        const expectedQuotes = liteRows.filter(
+            r => r.status === 'QUOTATION' || (/^BG-/i.test(r.order_code) && r.status !== 'UNKNOWN'),
+        );
+        expect(crm.quotes).toEqual(expectedQuotes);
+
+        // Minimal select for orders query (queries[2] is the orders query in findCrmView)
+        expect(queries[2].select).toHaveBeenCalledWith([
+            'owner.id', 'owner.status', 'owner.order_date', 'owner.customer_id',
+            'customer.id', 'customer.assigned_to_id',
+        ]);
+        expect(crm.orders[0]).not.toHaveProperty('order_code');
+        expect(crm.orders[0]).not.toHaveProperty('total_amount');
+
+        const liteBuyers = new Set(
+            liteRows
+                .filter(r => !['QUOTATION', 'CANCELLED'].includes(r.status))
+                .map(r => r.customer?.id ?? r.customer_id),
+        );
+        const crmBuyers = new Set(
+            crm.orders
+                .filter(r => !['QUOTATION', 'CANCELLED'].includes(r.status))
+                .map(r => r.customer?.id ?? r.customer_id),
+        );
+        expect(crmBuyers).toEqual(liteBuyers);
+    });
+
+    it('view=crm enforces seller owner scope identically to lite=1', async () => {
+        const allOrders = [
+            {
+                id: 1, uuid: 'u1', order_code: 'BG-A', status: 'QUOTATION',
+                order_date: new Date('2026-02-01'), total_amount: 100,
+                assigned_to_id: 10, customer_id: 101,
+                customer: { id: 101, name: 'Khách hàng Demo A', phone: '0900000001', assigned_to_id: 10 },
+                assigned_to: { id: 10, full_name: 'Nhân viên Demo A', username: 'sales_a' },
+            },
+            {
+                id: 2, uuid: 'u2', order_code: 'SO-B', status: 'DEPOSITED',
+                order_date: new Date('2026-02-02'), total_amount: 200,
+                assigned_to_id: 20, customer_id: 102,
+                customer: { id: 102, name: 'Khách hàng Demo B', phone: '0900000002', assigned_to_id: 10 },
+                assigned_to: { id: 20, full_name: 'Nhân viên Demo B', username: 'sales_b' },
+            },
+            {
+                id: 3, uuid: 'u3', order_code: 'BG-B', status: 'QUOTATION',
+                order_date: new Date('2026-02-03'), total_amount: 300,
+                assigned_to_id: 20, customer_id: 102,
+                customer: { id: 102, name: 'Khách hàng Demo B', phone: '0900000002', assigned_to_id: 10 },
+                assigned_to: { id: 20, full_name: 'Nhân viên Demo B', username: 'sales_b' },
+            },
+        ];
+        const ownerScope = new SalesOwnerScopeService(
+            { getValue: jest.fn().mockResolvedValue('true') } as any,
+            { hasAny: jest.fn().mockResolvedValue(false) } as any,
+        );
+        const createQueryBuilder = jest.fn(() => {
+            let scopedActorId: number | undefined;
+            const qb: any = {
+                ...listRepo([]).query,
+                andWhere: jest.fn((_sql: string, params: Record<string, any>) => {
+                    if (params && 'salesOwnerScopeActorId' in params) {
+                        scopedActorId = params.salesOwnerScopeActorId;
+                    }
+                    return qb;
+                }),
+                getMany: jest.fn(async () =>
+                    allOrders.filter((o) => scopedActorId !== undefined && o.assigned_to_id === scopedActorId),
+                ),
+            };
+            return qb;
+        });
+        const service = Object.assign(Object.create(SalesService.prototype), {
+            ownerScope,
+            orderRepo: { createQueryBuilder },
+            transRepo: { find: jest.fn() },
+        }) as SalesService;
+
+        const crmA = await service.findCrmView({ id: 10, groupId: 2 });
+        expect(crmA.quotes.map(q => q.order_code)).toEqual(['BG-A']);
+        expect(crmA.orders).toEqual([]);
+
+        const crmB = await service.findCrmView({ id: 20, groupId: 2 });
+        expect(crmB.quotes.map(q => q.order_code)).toEqual(['BG-B']);
+        expect(crmB.quotes[0].customer).toEqual({ name: 'Khách hàng Demo B' });
+        expect(crmB.quotes[0]).not.toHaveProperty('customer_id');
+        expect(crmB.orders).toEqual([{ status: 'DEPOSITED', order_date: new Date('2026-02-02') }]);
+        expect(crmB.orders[0]).not.toHaveProperty('customer_id');
+    });
 });

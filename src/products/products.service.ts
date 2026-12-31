@@ -2168,7 +2168,7 @@ export class ProductsService implements OnModuleInit {
     }
 
     /** Batch-load combo components once per distinct parent SKU. */
-    async getComboComponentsBySkus(skus: string[]): Promise<Map<string, ProductComponent[]>> {
+    async getComboComponentsBySkus(skus: string[], stockOnly = false): Promise<Map<string, ProductComponent[]>> {
         const uniqueSkus = [...new Set(skus.filter(Boolean))];
         const result = new Map<string, ProductComponent[]>();
         if (uniqueSkus.length === 0) return result;
@@ -2191,6 +2191,10 @@ export class ProductsService implements OnModuleInit {
         const productIds = [...skuByProductId.keys()];
         for (let offset = 0; offset < productIds.length; offset += batchSize) {
             const components = await this.componentRepo.find({
+                select: stockOnly ? {
+                    id: true, parent_product: true, quantity: true,
+                    child_product: { id: true, approved_booking_stock: true },
+                } : undefined,
                 where: { parent_product: { id: In(productIds.slice(offset, offset + batchSize)) } },
                 relations: ['child_product'],
                 loadRelationIds: { relations: ['parent_product'] },

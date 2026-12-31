@@ -13,6 +13,7 @@ import { PackageKey } from '../../config/packages.ts';
 import { getTabRequiredResources } from '../../pages/inventory/inventoryTabState.ts';
 import * as dateUtils from '../dateUtils.ts';
 import * as salesPageHelper from '../salesPage.ts';
+import * as salesDetailLookup from '../salesDetailLookup.ts';
 import * as salesListState from '../salesListState.ts';
 import * as salesOrderStatus from '../salesOrderStatus.ts';
 import * as orderMoneyDisplay from '../orderMoneyDisplay.ts';
@@ -34,7 +35,8 @@ const STARTER_PACKAGES = new Set<PackageKey>([
     PackageKey.FINANCE,
 ]);
 
-async function renderSalesPage(opts: { productionEnabled: boolean; isMobile?: boolean }) {
+async function renderSalesPage(opts: { productionEnabled: boolean; isMobile?: boolean; checkLookups?: boolean }) {
+    const lookups: string[] = [];
     const source = await readFile(resolve(frontendRoot, 'src/pages/SalesPage.tsx'), 'utf8');
     const { code } = await transform(source, { loader: 'tsx', format: 'cjs' });
 
@@ -89,6 +91,7 @@ async function renderSalesPage(opts: { productionEnabled: boolean; isMobile?: bo
         '../utils/api': {
             default: {
                 get: async (url: string) => {
+                    if (url === '/customers?lite=1' || url === '/lookups/users') lookups.push(url);
                     if (url.startsWith('/sales')) return { data: { items: [], groups: [], total: 0 } };
                     return { data: [] };
                 },
@@ -101,7 +104,12 @@ async function renderSalesPage(opts: { productionEnabled: boolean; isMobile?: bo
             __esModule: true,
         },
         '../components/QuickTaskModal': { default: () => null, __esModule: true },
-        '../components/SalesOrderDetail': { default: () => null, __esModule: true },
+        '../components/SalesOrderDetail': {
+            default: ({ open, onReloadCustomers, onClose }: any) => open && h('div', null,
+                h(Button, { onClick: onReloadCustomers }, 'Tải lại khách'),
+                h(Button, { onClick: onClose }, 'Đóng đơn')),
+            __esModule: true,
+        },
         '../components/sales/SalesKpiDashboard': { SalesKpiDashboard: () => null },
         '../components/sales/SalesReturnListPanel': { default: () => null, __esModule: true },
         '../components/sales/PostCreateAttentionAlert': { default: () => null, __esModule: true },
@@ -133,6 +141,7 @@ async function renderSalesPage(opts: { productionEnabled: boolean; isMobile?: bo
         '../config/layout': layoutConfig,
         '../utils/dateUtils': dateUtils,
         '../utils/salesPage': salesPageHelper,
+        '../utils/salesDetailLookup': salesDetailLookup,
         '../utils/salesListState': salesListState,
         '../utils/salesOrderStatus': salesOrderStatus,
         '../utils/orderMoneyDisplay': orderMoneyDisplay,
@@ -160,7 +169,24 @@ async function renderSalesPage(opts: { productionEnabled: boolean; isMobile?: bo
     g.IS_REACT_ACT_ENVIRONMENT = true;
     const root = createRoot(dom.window.document.getElementById('root')!);
     try {
-        await act(async () => { root.render(h(SalesPage)); });
+        await act(async () => { root.render(opts.checkLookups ? h(React.StrictMode, null, h(SalesPage)) : h(SalesPage)); });
+        if (opts.checkLookups) {
+            const click = async (label: string) => {
+                const button = Array.from(dom.window.document.querySelectorAll('button')).find(b => b.textContent === label);
+                assert.ok(button, label);
+                await act(async () => { button.click(); });
+            };
+            await click('Làm mới');
+            assert.deepEqual(lookups, []);
+            await click('Tạo Đơn Mới');
+            assert.deepEqual(lookups, ['/customers?lite=1', '/lookups/users']);
+            await click('Đóng đơn');
+            await click('Làm mới');
+            await click('Tạo Đơn Mới');
+            assert.equal(lookups.length, 2);
+            await click('Tải lại khách');
+            assert.deepEqual(lookups, ['/customers?lite=1', '/lookups/users', '/customers?lite=1']);
+        }
         return dom.window.document.body.textContent || '';
     } finally {
         await act(async () => { root.unmount(); });
@@ -196,6 +222,10 @@ test('Item 2 (inventoryTabState): GOODS_ISSUE excludes productionPlans when isPr
         getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing: true, canViewPlanning: true, isProductionEnabled: false }),
         ['goodsIssues', 'suppliers', 'purchaseOrders'],
     );
+});
+
+test('SalesPage loads lookups once on open and reloads only customers on demand', async () => {
+    await renderSalesPage({ productionEnabled: false, checkLookups: true });
 });
 
 test('Item 3 (SalesPage): hides Tạo Đơn Nhập Kho (Nội Bộ) on Starter and shows it when PRODUCTION is enabled', async () => {

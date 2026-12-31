@@ -11,7 +11,7 @@ import { BadRequestException, ConflictException, Injectable, Inject, NotFoundExc
 import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { acquireClientRequestLock, canonicalClientRequestFingerprint, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, In, Raw, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
+import { Repository, Between, In, Raw, Not, EntityManager, IsNull, FindOptionsWhere, FindOptionsSelect } from 'typeorm';
 import { COD_NOTE_PREFIX, matchesLegacyCodReceipt, NON_SALES_INCOME_REFERENCE_TYPES, allocationCents, findOrderPayments, getOrderAllocatedAmount, isNonSalesIncome, isOrderReceipt as isOrderReceiptRow, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { Transaction } from './transaction.entity';
@@ -76,6 +76,19 @@ export function isCodTrackingUniqueViolation(err: any): boolean {
     const detail = String(err?.detail ?? err?.driverError?.detail ?? err?.message ?? '');
     return detail.includes('cod_tracking_code') || detail.includes(COD_TRACKING_UNIQUE_INDEX);
 }
+
+const transactionListSelect: FindOptionsSelect<Transaction> = {
+    id: true, date: true, created_at: true, type: true, status: true, amount: true,
+    description: true, partner_name: true, supplier_id: true, category_id: true,
+    category: { id: true, name: true, color: true },
+    cash_account_id: true,
+    cash_account: { id: true, name: true, type: true, is_system: true, account_number: true },
+    reference_code: true, reference_type: true, allocations: true, is_external_order: true,
+    project_id: true, task_id: true, vat_invoice_code: true, vat_invoice_url: true,
+    is_accounting: true, accounting_invoice_code: true, accounting_note: true,
+    payment_method: true, pos_shift_id: true, cod_tracking_code: true,
+    customer_opening_balance_id: true, payment_return_reason: true,
+};
 
 @Injectable()
 export class FinanceService {
@@ -217,7 +230,7 @@ export class FinanceService {
         }
     }
 
-    async getAllTransactions(month?: string, type?: string, status?: string, accountId?: string, actor?: ScopeActor | null) {
+    async getAllTransactions(month?: string, type?: string, status?: string, accountId?: string, actor?: ScopeActor | null, view?: string) {
         let where: any = {};
         if (month) {
             const [y, m] = month.split('-');
@@ -238,11 +251,19 @@ export class FinanceService {
         if (scope && !actorId) return [];
         const rows = await this.transRepo.find({
             where,
+            select: view === 'list' ? transactionListSelect : undefined,
             relations: ['category', 'cash_account'],
             order: { date: 'DESC', id: 'DESC' },
         });
         return (actorId ? await this.visibleTransactions(rows, actorId) : rows)
-            .map(row => this.sanitizeTransaction(row));
+            .map(row => {
+                const safe = this.sanitizeTransaction(row);
+                if (view === 'list' && safe.cash_account) {
+                    const { id, name, type, is_system, account_number_masked } = safe.cash_account;
+                    safe.cash_account = { id, name, type, is_system, account_number_masked };
+                }
+                return safe;
+            });
     }
 
     // --- MỚI: LẤY LỊCH SỬ GIAO DỊCH THEO MÃ THAM CHIẾU (PO/SO) ---

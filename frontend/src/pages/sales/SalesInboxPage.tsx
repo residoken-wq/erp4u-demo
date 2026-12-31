@@ -44,6 +44,7 @@ import {
     DEFAULT_LEAD_IDLE_DAYS,
     SALES_INBOX_PREVIEW_LIMIT,
     readCurrentUserId,
+    readSalesInboxOrders,
     selectIdleLeads,
     selectOpenQuotations,
     selectOverdueDeliveryOrders,
@@ -226,9 +227,9 @@ const SalesInboxPage: React.FC = () => {
         const turn = ++salesRequest.current;
         setSalesState((prev) => ({ ...prev, loading: true, unavailableMessage: null, errorMessage: null }));
         try {
-            const res = await api.get('/sales?lite=1');
+            const res = await api.get('/sales?view=inbox');
             if (!isCurrentRequest(turn, salesRequest.current)) return;
-            const items = Array.isArray(res.data) ? res.data : [];
+            const items = readSalesInboxOrders(res.data);
             setSalesState({ loading: false, items, unavailableMessage: null, errorMessage: null });
         } catch (err) {
             if (!isCurrentRequest(turn, salesRequest.current)) return;

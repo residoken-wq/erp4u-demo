@@ -1,4 +1,4 @@
-import type { OptionsState } from '../components/common/EmptyOptionsHint';
+import { createDetailLookup, type DetailLookupState } from '../utils/salesDetailLookup';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import { isCurrentRequest, isCurrentOrderRequest, matchesOrderRoute, refreshOrder } from '../utils/requestGuard';
 import { orderRefreshWarning } from '../utils/salesRefresh';
@@ -12,7 +12,7 @@ import dayjs from 'dayjs';
 import { formatVnDate, vnCalendarDay } from '../utils/dateUtils';
 import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
 import { salesGroups, statusOptions, type SalesGroup } from '../utils/salesOrderFilters';
-import { createSalesPageGate, salesPageFallback, salesPageParams, type SalesPageFilters, type SalesPageResponse } from '../utils/salesPage';
+import { createSalesPageGate, salesPageFallback, salesPageParams, type SalesPageFilters, type SalesPageResponse, type SalesKpiState } from '../utils/salesPage';
 import { parseSalesListState, serializeSalesListState } from '../utils/salesListState';
 import './SalesPage.css';
 import QuickTaskModal from '../components/QuickTaskModal';
@@ -52,6 +52,12 @@ const getInvoiceSummary = (vatData: any) => {
 
 const listStorageKey = 'erp4u.sales.list.v1';
 
+function useDetailLookup(fetchItems: () => Promise<{ data: unknown }>) {
+    const [state, setState] = useState<DetailLookupState>({ items: [], loading: false, error: false });
+    const [lookup] = useState(() => createDetailLookup(fetchItems, setState));
+    return { ...state, ...lookup };
+}
+
 const SalesPage: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -76,7 +82,11 @@ const SalesPage: React.FC = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [revision, setRevision] = useState(0);
-    const [gate] = useState(createSalesPageGate);
+    const [kpi, setKpi] = useState<SalesKpiState>('loading');
+    const [gate] = useState(() => createSalesPageGate(
+        async params => (await api.get('/sales', { params })).data.kpi, setKpi,
+    ));
+    React.useLayoutEffect(() => gate.reset, [gate]);
     const lastSearch = React.useRef(searchText);
     const [result, setResult] = useState<SalesPageResponse | null>(null);
     const [loading, setLoading] = useState(true);
@@ -87,10 +97,8 @@ const SalesPage: React.FC = () => {
         setFilters(current => ({ ...current, ...next }));
     };
     const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded, invalidate: invalidateProducts } = useSalesProductCatalog();
-    const [customerRevision, setCustomerRevision] = useState(0);
-    const [customerState, setCustomerState] = useState<OptionsState>({ loading: true });
-    const [customers, setCustomers] = useState<any[]>([]);
-    const [users, setUsers] = useState<any[]>([]);
+    const customers = useDetailLookup(() => api.get('/customers?lite=1'));
+    const users = useDetailLookup(() => api.get('/lookups/users'));
 
     // State Modals
     const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -122,6 +130,8 @@ const SalesPage: React.FC = () => {
     React.useLayoutEffect(() => () => { ++activeSession.current; }, []);
 
     const beginDetail = (tab: string | null = null, highlight: string | null = null) => {
+        void customers.ensureLoaded();
+        void users.ensureLoaded();
         const session = ++activeSession.current;
         setDetailModalOpen(false);
         setDeepLinkTab(tab);
@@ -192,27 +202,6 @@ const SalesPage: React.FC = () => {
         setRevision(value => value + 1);
     };
 
-    useEffect(() => {
-        let active = true;
-        setCustomerState({ loading: true });
-        api.get('/customers?lite=1').then(({ data }) => {
-            if (!active) return;
-            setCustomerState({ error: !Array.isArray(data) });
-            if (Array.isArray(data)) setCustomers(data);
-        }).catch(() => {
-            if (active) setCustomerState({ error: true });
-        });
-        return () => { active = false; };
-    }, [revision, customerRevision]);
-
-    useEffect(() => {
-        let active = true;
-        api.get('/lookups/users').then(({ data }) => {
-            if (active && Array.isArray(data)) setUsers(data);
-        }).catch(() => {});
-        return () => { active = false; };
-    }, [revision]);
-
     React.useLayoutEffect(() => {
         const request = gate.begin(salesPageParams(filters, page, pageSize));
         setLoading(true);
@@ -229,6 +218,7 @@ const SalesPage: React.FC = () => {
                     return;
                 }
                 setResult(next);
+                void request.loadKpi();
             } catch {
                 if (!request.current()) return;
                 gate.reset();
@@ -507,7 +497,10 @@ const SalesPage: React.FC = () => {
                 </div>
 
                 {/* STATS CARDS - GSAP & Glassmorphism */}
-                {result?.kpi && <SalesKpiDashboard metrics={result.kpi} isMobile={!!isMobile} />}
+                {!loadError && (kpi === 'error'
+                    ? <Alert type="warning" message="Không tải được tổng đơn hàng"
+                        action={<Button size="small" onClick={gate.retry}>Thử lại</Button>} />
+                    : <SalesKpiDashboard metrics={kpi === 'loading' ? undefined : kpi} isMobile={!!isMobile} />)}
             </div>
 
             <PostCreateAttentionAlert canRetry={canUpdate} onRetried={fetchData} />
@@ -714,14 +707,17 @@ const SalesPage: React.FC = () => {
                         setEditingOrder(created);
                     }}
                     initialData={editingOrder}
-                    customers={customers}
-                    customerState={customerState}
-                    onReloadCustomers={() => setCustomerRevision(n => n + 1)}
+                    customers={customers.items}
+                    customerState={customers}
+                    onReloadCustomers={() => {
+                        customers.invalidate();
+                        void customers.ensureLoaded();
+                    }}
                     products={products}
                     productsLoading={productsLoading}
                     productsError={productsError}
                     onRetryProducts={() => { void ensureProductsLoaded(); }}
-                    users={users}
+                    users={users.items}
                     isQuotation={false}
                     defaultCommentTab={deepLinkTab || undefined}
                     highlightCommentId={deepLinkHighlight || undefined}

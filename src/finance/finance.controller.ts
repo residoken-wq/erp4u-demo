@@ -64,8 +64,10 @@ export class FinanceController {
     @Query('status') status?: string,
     @Query('accountId') accountId?: string,
     @Req() req?: any,
+    @Query('view') view?: string,
   ) {
-    return this.s.getAllTransactions(month, type, status, accountId, req?.user ?? null);
+    if (view !== undefined && view !== 'list') throw new BadRequestException('view phải là list');
+    return this.s.getAllTransactions(month, type, status, accountId, req?.user ?? null, view);
   }
   @Perm('FINANCE', 'create') @Post('transactions') @RequireAnyPermission(['FINANCE', 'can_create'])
   createTransaction(@Body() b: any, @Req() req?: any) {

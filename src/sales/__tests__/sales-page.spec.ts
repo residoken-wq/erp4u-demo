@@ -34,13 +34,24 @@ describe('GET /sales paging', () => {
         });
     });
 
+    it('accepts 100 reference codes and rejects 101', () => {
+        const codes = Array.from({ length: 100 }, (_, i) => 'DEMO-' + i);
+        const parse = () => parseSalesPageQuery({ page: '1', codes: JSON.stringify(codes) });
+        expect(parse()?.codes).toEqual(codes);
+        codes.push('DEMO-100');
+        expect(parse).toThrow(BadRequestException);
+    });
+
     it.each([
+        ...['', '0', '-1', '2.5', '1e2', ['1'], '9007199254740992'].map(customer_id => ({ customer_id })),
+        { exclude_id: '0' }, { codes: '[]' }, { codes: '[1]' }, { codes: 'bad' },
         { page: '' }, { page: '0' }, { page: '-1' }, { page: '1.5' }, { page: ['1', '2'] },
         { page: '9007199254740991' }, { page_size: '0' }, { page_size: '101' }, { page_size: '1e2' },
         { q: ['abc'] }, { q: 'a'.repeat(201) }, { from: '2026-02-29' }, { to: '2026-01-01T10:00' },
         { from: '2026-02-02', to: '2026-02-01' }, { group: 'CANCELLED' }, { source: 'ERP' },
         { status: 'LEAD' }, { status: 'QUOTATION,' }, { status: ['SO_PENDING'] }, { lite: '1' },
         { sort: 'id' }, { sort: 'order_date:asc,other' }, { with_kpi: 'false' }, { with_kpi: ['0'] },
+        { with_kpi: 'ONLY' }, { with_kpi: ['only'] }, { with_kpi: '2' },
     ])('rejects %j with HTTP 400', raw => {
         expect(() => parseSalesPageQuery({ page: '1', ...raw })).toThrow(BadRequestException);
     });
@@ -64,6 +75,7 @@ describe('SalesService.findPage vs SalesPage', () => {
     // Mô phỏng các tham số truy vấn trên dữ liệu giả. SQL thật được kiểm ở int-spec.
     function make(data = all) {
         const detailIds: number[][] = [];
+        const pageRead = jest.fn();
         class Query {
             rows = data;
             grouped = false;
@@ -92,13 +104,16 @@ describe('SalesService.findPage vs SalesPage', () => {
                 });
                 return this;
             }
-            offset(n: number) { this.offsetN = n; return this; }
+            offset(n: number) { pageRead(); this.offsetN = n; return this; }
             limit(n: number) { this.limitN = n; return this; }
             andWhere(sql: string, p: any = {}) {
                 if (p.ids) detailIds.push(p.ids);
                 this.rows = this.rows.filter(o => {
                     if (sql === '1 = 0') return false;
                     if (p.salesOwnerScopeActorId) return p.salesOwnerScopeActorId === o.assigned_to_id;
+                    if (p.customerId) return o.customer_id === p.customerId;
+                    if (p.excludeId) return o.id !== p.excludeId;
+                    if (p.codes) return p.codes.includes(o.order_code.toLowerCase());
                     if (p.q) return [o.order_code, o.customer?.name].some(s => s?.toLowerCase().includes(p.q));
                     if (p.start) return o.order_date >= p.start && o.order_date < p.nextStart;
                     if (p.statuses || p.groupStatuses) return (p.statuses ?? p.groupStatuses).includes(o.status);
@@ -126,13 +141,26 @@ describe('SalesService.findPage vs SalesPage', () => {
                 { hasAny: async () => false } as any),
             transRepo: { find: async () => [
                 { type: 'INCOME', reference_code: 'DEMO-1', amount: 60, date: '2026-01-01' },
+                { type: 'INCOME', reference_code: 'DEMO-1', amount: 15, date: '2026-01-02' },
             ] },
             salesReturnService: { getOrderReturnFinancialSummaryWithLinksMap: async () =>
                 new Map([[1, { returned_amount: 20, refunded_amount: 10, credited_amount: 0 }]]) },
             salesReturnSourceService: { getOrderReturnProgressMap: progress },
         });
-        return { service, progress, detailIds };
+        return { service, progress, detailIds, pageRead };
     }
+
+    it('scopes customer search and exact references before counting and paging', async () => {
+        const { service } = make();
+        const lookup = (params: Record<string, string>) => service.findPage(
+            parseSalesPageQuery({ page: '1', with_kpi: '0', ...params }), actor);
+        const copy = await lookup({ customer_id: '3', exclude_id: '9', q: 'demo', page_size: '1' });
+        expect(copy.total).toBe(7);
+        expect(copy.items.map(o => o.id)).toEqual([7]);
+        const refs = await lookup({ codes: '["demo-1","DEMO-8"]' });
+        expect(refs.total).toBe(1);
+        expect(refs.items[0]).toMatchObject({ id: 1, remaining_amount: expect.any(Number) });
+    });
 
     it('orders by calendar day then id before pagination, ignoring POS time', async () => {
         const { service } = make([
@@ -159,7 +187,13 @@ describe('SalesService.findPage vs SalesPage', () => {
         const expected = salesPageFrontend([...legacy].sort((a, b) => b.id - a.id), filter);
         const ids = expected.ids.slice((filter.page - 1) * 2, filter.page * 2);
         progress.mockClear();
-        const { items, ...summary } = await service.findPage(filter, actor);
+        const only = make();
+        const metrics = await only.service.findPage({ ...filter, withKpi: 'only' }, actor);
+        expect(only.pageRead).not.toHaveBeenCalled();
+        expect(only.detailIds).toEqual([]);
+        expect(only.progress).not.toHaveBeenCalled();
+        const { items, ...summary } = await service.findPage({ ...filter, withKpi: true }, actor);
+        expect(metrics).toEqual({ kpi: summary.kpi });
         expect(summary).toEqual({ total: expected.total, kpi: expected.kpi, groups: expected.groups });
         expect(items).toEqual(ids.map(id => legacy.find(o => o.id === id)));
         expect(detailIds).toEqual(ids.length ? [ids] : []);
@@ -192,6 +226,8 @@ describe('SalesService.findPage vs SalesPage', () => {
         expect(result.total).toBe(0);
         expect(result.groups.every(g => g.count === 0)).toBe(true);
         expect(result.kpi).toEqual({ count: 0, processingCount: 0, totalPaid: 0, totalRevenue: 0, totalRemaining: 0 });
+        expect(await service.findPage(parseSalesPageQuery({ page: '1', with_kpi: 'only' }), null))
+            .toEqual({ kpi: result.kpi });
         expect(detailIds).toEqual([]);
     });
 

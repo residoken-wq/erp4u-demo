@@ -12,9 +12,11 @@ import { useSearchParams } from 'react-router-dom';
 import { selectFinanceTab } from '../utils/financeTab';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
-import {
+import { useFormOrders, useOrderSearch, useReferencedOrders } from '../hooks/useOrderSearch';
+import { orderOptions, referenceCodes } from '../utils/orderLookup';
+import { Alert,
     Card, Row, Col, Statistic, Table, Button, Tabs, Modal, Form,
-    Input, Select, DatePicker, Tag, message, Popconfirm,
+    Input, Select, DatePicker, Tag, message, Popconfirm, Pagination,
     Radio, InputNumber, Space, Segmented, Divider, Tooltip, Typography, Descriptions, Badge, Collapse
 } from 'antd';
 import { Pie, Column } from '@ant-design/plots';
@@ -78,8 +80,8 @@ const FinancePage: React.FC = () => {
     const [supplierState, setSupplierState] = useState<OptionsState>({ loading: true });
     const [suppliers, setSuppliers] = useState<any[]>([]); // <--- New State
     const [projects, setProjects] = useState<any[]>([]); 
-    const [salesOrders, setSalesOrders] = useState<any[]>([]); 
     const [cashAccounts, setCashAccounts] = useState<any[]>([]);
+    const [accountsFailed, setAccountsFailed] = useState(false);
     const [unclassifiedCount, setUnclassifiedCount] = useState<number>();
     const [unclassifiedUnavailableMessage, setUnclassifiedUnavailableMessage] = useState<string | null>(null);
     const [ledgerRefreshKey, setLedgerRefreshKey] = useState<number>(0);
@@ -135,7 +137,13 @@ const FinancePage: React.FC = () => {
     const [formTrans] = Form.useForm();
     const [formCat] = Form.useForm();
 
-    const linkedKind = orderKind(Form.useWatch('reference_code', formTrans), salesOrders);
+    const currentTransType = Form.useWatch('type', formTrans);
+    const codes = Form.useWatch('reference_code', formTrans);
+    const canSuggest = sales.canView && (currentTransType !== 'INCOME' || canLinkReceipt);
+    const suggestions = useOrderSearch(isTransModalOpen && canSuggest, 20);
+    const selected = useFormOrders(codes || [], isTransModalOpen && sales.canView, suggestions.items);
+    const salesOrders = selected.items;
+    const linkedKind = orderKind(codes, salesOrders);
     const externalOrder = Form.useWatch('is_external_order', formTrans);
     const resetOrderMode = (codes: string[], type: string) => {
         const kind = orderKind(codes, salesOrders);
@@ -145,7 +153,16 @@ const FinancePage: React.FC = () => {
             allocations: external ? [] : buildReceiptAllocations(codes || [], formTrans.getFieldValue('amount'), salesOrders),
         });
     };
-    const currentTransType = Form.useWatch('type', formTrans);
+    const resetOnLookup = useRef(false);
+    useEffect(() => {
+        if (!isTransModalOpen) {
+            resetOnLookup.current = false;
+            suggestions.search('');
+        } else if (resetOnLookup.current && !selected.pending && !selected.failed) {
+            resetOnLookup.current = false;
+            resetOrderMode(codes, currentTransType);
+        }
+    }, [isTransModalOpen, codes, currentTransType, selected.pending, selected.failed]);
     const isRetail = Form.useWatch('is_retail', formTrans); // <--- Watch checkbox Income
     const isOtherExpense = Form.useWatch('is_other_expense', formTrans); // <--- Watch checkbox Expense
     const selectedProjectId = Form.useWatch('project_id', formTrans);
@@ -214,6 +231,17 @@ const FinancePage: React.FC = () => {
     const [formApprove] = Form.useForm();
     const [printingTransaction, setPrintingTransaction] = useState<any>(null);
     const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+    const monthCodes = useMemo(() => referenceCodes(transactions), [transactions]);
+    const monthly = useReferencedOrders(monthCodes, sales.canView, transactions);
+    const detail = useReferencedOrders(referenceCodes([selectedTransaction, approvingTrans]), sales.canView);
+    const linkedOrders = useMemo(() => {
+        const byCode = new Map<string, any>();
+        for (const order of orderOptions(monthly.items, [...detail.items, ...salesOrders])) {
+            const code = order.order_code?.trim().toLowerCase();
+            if (code && !byCode.has(code)) byCode.set(code, order);
+        }
+        return byCode;
+    }, [monthly.items, detail.items, salesOrders]);
 
     const fetchData = async () => {
         const request = ++badgeRequest.current;
@@ -222,18 +250,17 @@ const FinancePage: React.FC = () => {
         setLoading(true);
         try {
             const monthStr = filterMonth.format('YYYY-MM');
-            const [resTrans, resCat, resSum, resCust, resSup, resSO, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
-                api.get(`/finance/transactions?month=${monthStr}`),
+            const [resTrans, resCat, resSum, resCust, resSup, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
+                api.get(`/finance/transactions?month=${monthStr}&view=list`),
                 api.get(`/finance/categories`),
                 api.get(`/finance/summary`),
                 api.get(`/lookups/customers`).catch(() => ({ data: null })),
                 api.get(`/lookups/suppliers`).catch(() => ({ data: null })),
-                sales.canView ? api.get('/sales?lite=1').catch(() => ({ data: [] })) : { data: [] },
                 api.get('/finance/sales-returns?status=RECEIVED&count_only=1').catch(() => null),
                 api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED&count_only=1`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
                     .catch(error => ({ data: null, unavailableMessage: classifyListError(error).unavailableMessage })),
-                api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: [] })),
+                api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: null })),
                 api.get(`/finance/cash-accounts/unclassified?count_only=1`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
                     .catch(error => ({ data: null, unavailableMessage: classifyListError(error).unavailableMessage })),
@@ -247,7 +274,6 @@ const FinancePage: React.FC = () => {
             setSupplierState({ error: !Array.isArray(resSup.data) });
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
             setSuppliers(Array.isArray(resSup.data) ? resSup.data : []);
-            setSalesOrders(Array.isArray(resSO.data) ? resSO.data : []);
             if (request === badgeRequest.current) {
                 const sales = parseCountResponse(resRet?.data);
                 const purchases = parseCountResponse(resPurRet.data);
@@ -259,16 +285,20 @@ const FinancePage: React.FC = () => {
                 setUnclassifiedUnavailableMessage(resUnclass.unavailableMessage);
             }
             setCashAccounts(Array.isArray(resAccounts.data) ? resAccounts.data : []);
+            setAccountsFailed(!Array.isArray(resAccounts.data));
             setLedgerRefreshKey(k => k + 1);
         } catch (e) {
             if (request === badgeRequest.current) {
                 setCustomerState({ error: true });
                 setSupplierState({ error: true });
+                setAccountsFailed(true);
             }
             if (!isRequestTimeoutError(e)) message.error('Lỗi tải dữ liệu');
         }
         setLoading(false);
     };
+
+    const accountState = { loading, error: accountsFailed, onReload: fetchData };
 
     const fetchReport = async () => {
         try {
@@ -307,7 +337,7 @@ const FinancePage: React.FC = () => {
 
     // --- ACTIONS ---
     const handleSaveTrans = async (values: any) => {
-        if (savingTrans.current) return;
+        if (savingTrans.current || selected.pending || selected.failed) return;
         savingTrans.current = true;
         setIsSavingTrans(true);
         try {
@@ -573,7 +603,7 @@ const FinancePage: React.FC = () => {
         const rawStr = Array.isArray(codesStr) ? codesStr.join(', ') : String(codesStr);
         const codes = rawStr.split(',').map((s: string) => s.trim().toLowerCase()).filter(Boolean);
         for (const code of codes) {
-            const found = salesOrders.find((s: any) => s.order_code && s.order_code.trim().toLowerCase() === code);
+            const found = linkedOrders.get(code);
             if (found) {
                 const name = getOrderCustomerName(found);
                 if (name) return name;
@@ -598,7 +628,7 @@ const FinancePage: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {codes.map((code, idx) => {
                     const cleanCode = code.trim();
-                    const so = salesOrders.find((s: any) => s.order_code && s.order_code.trim().toLowerCase() === cleanCode.toLowerCase());
+                    const so = linkedOrders.get(cleanCode.toLowerCase());
                     let custName = getOrderCustomerName(so);
                     if (!custName && record?.type === 'INCOME' && record?.partner_name && (cleanCode.startsWith('SO-') || cleanCode.startsWith('BG-'))) {
                         custName = record.partner_name;
@@ -731,7 +761,7 @@ const FinancePage: React.FC = () => {
             render: (_: any, r: any) => (
                 <Space size={4} wrap style={{ justifyContent: 'center' }}>
                     {/* Nút Duyệt chi nhanh nếu là DRAFT */}
-                    {isPendingReceipt(r) && canUpdate && <ReceiptActions row={r} accounts={cashAccounts} onSuccess={fetchData} />}
+                    {isPendingReceipt(r) && canUpdate && <ReceiptActions row={r} accounts={cashAccounts} accountState={accountState} onSuccess={fetchData} />}
                     {!isSalesDraft(r) && r.status === 'DRAFT' && canUpdate && (
                         <Tooltip title="Duyệt phiếu chi">
                             <Button 
@@ -979,7 +1009,7 @@ const FinancePage: React.FC = () => {
 
             return true;
         });
-    }, [transactions, searchText, expenseStatusFilter]);
+    }, [transactions, searchText, expenseStatusFilter, linkedOrders, customers]);
 
     const filteredSOProfitData = soProfitData.filter(so => {
         if (!searchText) return true;
@@ -1255,8 +1285,8 @@ const FinancePage: React.FC = () => {
                         children: (
                             <div style={{ padding: 10 }}>
                                 {/* TOOLBAR */}
-                                <div style={{ marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fff', padding: '12px 20px', borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-                                    <Space size="large">
+                                <div style={{ marginBottom: 20, display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center', background: '#fff', padding: '12px 20px', borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
+                                    <Space size={isMobile ? "small" : "large"} wrap>
                                         <div>
                                             <span style={{ marginRight: 8, fontWeight: 500 }}>Xem theo:</span>
                                             <Segmented options={[{ label: 'Tháng', value: 'MONTH' }, { label: 'Năm', value: 'YEAR' }]} value={reportType} onChange={(v: any) => setReportType(v)} />
@@ -1274,8 +1304,8 @@ const FinancePage: React.FC = () => {
                                 </div>
 
                                 {/* SUMMARY CARDS */}
-                                <Row gutter={24} style={{ marginBottom: 24 }}>
-                                    <Col span={8}>
+                                <Row gutter={[24, 12]} style={{ marginBottom: 24 }}>
+                                    <Col xs={24} md={8}>
                                         <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(63, 134, 0, 0.1)' }}>
                                             <Statistic
                                                 title={<span style={{ fontWeight: 600, color: '#555' }}>Tổng Thu (Hạch toán)</span>}
@@ -1286,7 +1316,7 @@ const FinancePage: React.FC = () => {
                                             />
                                         </Card>
                                     </Col>
-                                    <Col span={8}>
+                                    <Col xs={24} md={8}>
                                         <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(207, 19, 34, 0.1)' }}>
                                             <Statistic
                                                 title={<span style={{ fontWeight: 600, color: '#555' }}>Tổng Chi (Hạch toán)</span>}
@@ -1297,7 +1327,7 @@ const FinancePage: React.FC = () => {
                                             />
                                         </Card>
                                     </Col>
-                                    <Col span={8}>
+                                    <Col xs={24} md={8}>
                                         <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(24, 144, 255, 0.1)' }}>
                                             <Statistic
                                                 title={<span style={{ fontWeight: 600, color: '#555' }}>Lợi Nhuận Thuần</span>}
@@ -1311,10 +1341,10 @@ const FinancePage: React.FC = () => {
                                 </Row>
 
                                 {/* CHARTS SECTION */}
-                                <Row gutter={24} style={{ marginBottom: 24 }}>
+                                <Row gutter={[24, 12]} style={{ marginBottom: 24 }}>
                                     {reportType === 'MONTH' ? (
                                         <>
-                                            <Col span={12}>
+                                            <Col xs={24} md={12}>
                                                 <Card title="Cơ cấu Khoản Thu (Theo Danh mục)" bordered={false} style={{ borderRadius: 12 }}>
                                                     <Pie
                                                         data={reportData.transactions.filter((t: any) => t.type === 'INCOME').reduce((acc: any[], t: any) => {
@@ -1335,7 +1365,7 @@ const FinancePage: React.FC = () => {
                                                     />
                                                 </Card>
                                             </Col>
-                                            <Col span={12}>
+                                            <Col xs={24} md={12}>
                                                 <Card title="Cơ cấu Khoản Chi (Theo Danh mục)" bordered={false} style={{ borderRadius: 12 }}>
                                                     <Pie
                                                         data={reportData.transactions.filter((t: any) => t.type === 'EXPENSE').reduce((acc: any[], t: any) => {
@@ -1433,11 +1463,11 @@ const FinancePage: React.FC = () => {
                         key: 'CATEGORIES',
                         label: <span><FileTextOutlined /> Danh Mục</span>,
                         children: (
-                            <Row gutter={24}>
-                                <Col span={16}>
+                            <Row gutter={[24, 12]}>
+                                <Col xs={24} md={16}>
                                     <Table dataSource={categories} columns={columnsCat} rowKey="id" pagination={false} size="small" />
                                 </Col>
-                                <Col span={8}>
+                                <Col xs={24} md={8}>
                                     <Card
                                         title={editingCategory ? "Cập nhật Danh mục" : "Thêm Danh mục mới"}
                                         size="small"
@@ -1464,8 +1494,8 @@ const FinancePage: React.FC = () => {
                         children: (
                             <div style={{ padding: 10 }}>
                                 {/* Summary Cards */}
-                                <Row gutter={16} style={{ marginBottom: 16 }}>
-                                    <Col span={6}>
+                                <Row gutter={[16, 12]} style={{ marginBottom: 16 }}>
+                                    <Col xs={12} md={6}>
                                         <Card size="small" bordered={false} style={{ background: 'linear-gradient(135deg, #f6ffed 0%, #d9f7be 100%)', borderRadius: 10 }}>
                                             <Statistic title={<span style={{ color: '#389e0d', fontWeight: 600, fontSize: 12 }}>Tổng Thực Thu</span>}
                                                 value={filteredSOProfitData.reduce((s, r) => s + Number(r.real_income || 0), 0)}
@@ -1473,7 +1503,7 @@ const FinancePage: React.FC = () => {
                                                 prefix={<ArrowUpOutlined />} />
                                         </Card>
                                     </Col>
-                                    <Col span={6}>
+                                    <Col xs={12} md={6}>
                                         <Card size="small" bordered={false} style={{ background: 'linear-gradient(135deg, #fff1f0 0%, #ffa39e 100%)', borderRadius: 10 }}>
                                             <Statistic title={<span style={{ color: '#cf1322', fontWeight: 600, fontSize: 12 }}>Tổng Thực Chi</span>}
                                                 value={filteredSOProfitData.some(r => r.real_expense != null)
@@ -1483,7 +1513,7 @@ const FinancePage: React.FC = () => {
                                                 prefix={<ArrowDownOutlined />} />
                                         </Card>
                                     </Col>
-                                    <Col span={6}>
+                                    <Col xs={12} md={6}>
                                         {(() => { 
                                             const hasAnyProfit = filteredSOProfitData.some(r => r.profit != null);
                                             const totalProfit = filteredSOProfitData.reduce((s, r) => s + Number(r.profit || 0), 0); 
@@ -1497,7 +1527,7 @@ const FinancePage: React.FC = () => {
                                             ); 
                                         })()}
                                     </Col>
-                                    <Col span={6}>
+                                    <Col xs={12} md={6}>
                                         <Card size="small" bordered={false} style={{ background: 'linear-gradient(135deg, #f9f0ff 0%, #d3adf7 100%)', borderRadius: 10 }}>
                                             <Statistic title={<span style={{ color: '#722ed1', fontWeight: 600, fontSize: 12 }}>Số đơn hàng</span>}
                                                 value={filteredSOProfitData.length}
@@ -1799,6 +1829,7 @@ const FinancePage: React.FC = () => {
             <Modal title={editingTransaction ? "Cập nhật Giao Dịch" : "Lập Phiếu Thu / Chi"} open={isTransModalOpen} onCancel={() => { if (savingTrans.current) return; setIsTransModalOpen(false); setEditingTransaction(null); formTrans.resetFields(); }} footer={null}>
                 <Form
                     form={formTrans}
+                    disabled={selected.pending}
                     layout="vertical"
                     onValuesChange={changes => Object.keys(changes).forEach(key => changedTransactionFields.current.add(key))}
                     onFinish={handleSaveTrans} initialValues={{ date: vnCalendarDay(), type: activeTab === 'EXPENSE' ? 'EXPENSE' : 'INCOME' }}>
@@ -1897,6 +1928,7 @@ const FinancePage: React.FC = () => {
                         >
                             <CashAccountSelect
                                 accounts={cashAccounts}
+                                accountState={accountState}
                                 autoSelectDefault={!editingTransaction}
                                 disabled={Boolean(editingTransaction?.is_accounting)}
                             />
@@ -1970,19 +2002,25 @@ const FinancePage: React.FC = () => {
                                 style={{ width: '100%' }}
                                 placeholder="Chọn đơn hàng SO hoặc nhập mã (PO, Hợp đồng...)"
                                 showSearch
-                                filterOption={(input, option) =>
-                                    (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
-                                }
-                                options={currentTransType === 'INCOME' && !canLinkReceipt ? [] : salesOrders.map(so => {
+                                filterOption={false}
+                                loading={suggestions.loading && canSuggest}
+                                onSearch={suggestions.search}
+                                popupRender={menu => <>{menu}{canSuggest && suggestions.total > suggestions.pageSize &&
+                                    <div onMouseDown={e => e.preventDefault()}>
+                                        <Pagination simple current={suggestions.page} pageSize={suggestions.pageSize}
+                                            total={suggestions.total} onChange={suggestions.setPage} />
+                                    </div>}</>}
+                                options={orderOptions(salesOrders, canSuggest ? suggestions.items : []).map(so => {
                                     const custName = getOrderCustomerName(so);
                                     const custPart = custName ? ` - ${custName}` : '';
                                     const amountPart = so.total_amount != null ? ` (${Number(so.total_amount).toLocaleString()} đ)` : '';
                                     return {
                                         value: so.order_code,
-                                        label: `${so.order_code}${custPart}${amountPart}`
+                                        label: `${so.order_code}${custPart}${amountPart}` + (so.remaining_amount == null
+                                            ? '' : ` - Còn lại: ${Number(so.remaining_amount).toLocaleString()} đ`)
                                     };
                                 })}
-                                onChange={(val: string[]) => resetOrderMode(val, currentTransType)}
+                                onChange={() => { resetOnLookup.current = true; suggestions.search(''); }}
                             />
                         </Form.Item>
                         {linkedKind && (
@@ -2047,7 +2085,12 @@ const FinancePage: React.FC = () => {
                         </Form.List>}
                     </div>
 
-                    <Button type="primary" htmlType="submit" block size="large" loading={isSavingTrans}>Lưu Phiếu</Button>
+                    {selected.failed && (
+                        <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+                            message="Chưa tra được đơn liên kết nên chưa lưu được phiếu."
+                            action={<Button size="small" onClick={selected.retry}>Thử lại</Button>} />
+                    )}
+                    <Button type="primary" htmlType="submit" block size="large" disabled={selected.failed} loading={isSavingTrans}>Lưu Phiếu</Button>
                 </Form>
             </Modal>
 
@@ -2178,7 +2221,7 @@ const FinancePage: React.FC = () => {
                             label="Quỹ / Tài khoản chi"
                             rules={[{ required: true, message: 'Vui lòng chọn quỹ/tài khoản chi' }]}
                         >
-                            <CashAccountSelect accounts={cashAccounts} autoSelectDefault />
+                            <CashAccountSelect accounts={cashAccounts} accountState={accountState} autoSelectDefault />
                         </Form.Item>
 
                         <Form.Item name="accountingInvoiceCode" label="Số hóa đơn / Phiếu đối soát liên quan">

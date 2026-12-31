@@ -154,19 +154,24 @@ export class LookupsService {
     @Optional() private readonly ownerScope?: SalesOwnerScopeService,
   ) {}
 
-  async getSalesOrders(q?: string, limit = 20, actor?: ScopeActor | null) {
+  async getSalesOrders(q?: string, limit = 20, actor?: ScopeActor | null, codes?: string[]) {
     const qb = this.salesOrderRepo.createQueryBuilder('so')
       .select(['so.id', 'so.order_code', 'so.customer_name', 'so.status']);
 
-    if (q?.trim()) {
+    if (codes) {
+      qb.leftJoin('so.customer', 'buyer').addSelect('buyer.name')
+        .where('LOWER(TRIM(so.order_code)) IN (:...codes)', { codes: codes.map(code => code.trim().toLowerCase()) });
+    } else if (q?.trim()) {
       qb.where('(so.order_code ILIKE :q OR so.customer_name ILIKE :q)', { q: `%${q.trim()}%` });
     }
 
     const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'so') : null;
     if (scope) qb.andWhere(scope.sql, scope.parameters);
-    const orders = await qb.orderBy('so.id', 'DESC').take(Math.min(limit, 50)).getMany();
-    return orders.map(({ id, order_code, customer_name, status }) => ({
-      id, code: order_code, customerName: customer_name, status,
+    qb.orderBy('so.id', 'DESC');
+    if (!codes) qb.take(Math.min(limit, 50));
+    const orders = await qb.getMany();
+    return orders.map(({ id, order_code, customer_name, customer, status }) => ({
+      id, code: order_code, customerName: (codes && customer?.name) || customer_name, status,
     }));
   }
 

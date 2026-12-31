@@ -216,6 +216,39 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     await module.close();
   });
 
+  it('matches 200 trimmed codes case-insensitively without limiting scoped results', async () => {
+    const codes = Array.from({ length: 200 }, (_, i) => ` So-${i} `);
+    const qb = createMockQueryBuilder(codes.map((code, id) => ({
+      id, order_code: code.trim().toUpperCase(), customer_name: 'Demo 01',
+      customer: id ? null : { name: 'Demo 02' }, status: 'DRAFT',
+    })));
+    module.get(getRepositoryToken(SalesOrder)).createQueryBuilder.mockReturnValue(qb);
+    const scope = { sql: 'so.created_by = :actor', parameters: { actor: 1 } };
+    const predicate = jest.fn().mockResolvedValue(scope);
+    Object.assign(service, { ownerScope: { predicate } });
+    const user = { id: 1 };
+    const rows = await new LookupsController(service).getSalesOrders(undefined, undefined, { user }, JSON.stringify(codes));
+    expect(predicate).toHaveBeenCalledWith(user, 'so');
+    expect(qb.andWhere).toHaveBeenCalledWith(scope.sql, scope.parameters);
+    expect(qb.where).toHaveBeenCalledWith('LOWER(TRIM(so.order_code)) IN (:...codes)', {
+      codes: codes.map((_, i) => `so-${i}`),
+    });
+    expect(qb.leftJoin).toHaveBeenCalledWith('so.customer', 'buyer');
+    expect(qb.addSelect).toHaveBeenCalledWith('buyer.name');
+    expect(qb.take).not.toHaveBeenCalled();
+    expect(qb.limit).not.toHaveBeenCalled();
+    expect(rows).toHaveLength(200);
+    expect(rows[0]).toEqual({ id: 0, code: 'SO-0', customerName: 'Demo 02', status: 'DRAFT' });
+    expect(rows[1].customerName).toBe('Demo 01');
+  });
+
+  it('rejects invalid codes and batches over 200 with HTTP 400', () => {
+    const controller = new LookupsController(service);
+    for (const raw of ['bad', '{}', '[]', '[1]', '[" "]', ['["SO"]'], JSON.stringify(Array(201).fill('SO'))]) {
+      expect(() => controller.getSalesOrders(undefined, undefined, undefined, raw)).toThrow(BadRequestException);
+    }
+  });
+
   describe.each(minimalLookupCases)('$method', (lookup) => {
     it('selects and returns only allowed fields and defaults to 20 rows', async () => {
       const controller = new LookupsController(service);

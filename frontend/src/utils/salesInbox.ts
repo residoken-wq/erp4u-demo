@@ -64,6 +64,15 @@ export interface InboxOrderRecord {
     assigned_to?: InboxOwnerRef | null;
 }
 
+export function readSalesInboxOrders(data: unknown): InboxOrderRecord[] {
+    if (!data || typeof data !== 'object') return [];
+    const { quotations, overdue } = data as { quotations?: unknown; overdue?: unknown };
+    return [
+        ...(Array.isArray(quotations) ? quotations : []),
+        ...(Array.isArray(overdue) ? overdue : []),
+    ];
+}
+
 export interface IdleLeadItem {
     lead: InboxLeadRecord;
     idleDays: number;
