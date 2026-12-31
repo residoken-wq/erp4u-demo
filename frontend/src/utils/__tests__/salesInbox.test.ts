@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     DEFAULT_LEAD_IDLE_DAYS,
+    readSalesInboxOrders,
     selectIdleLeads,
     selectOpenQuotations,
     selectOverdueDeliveryOrders,
@@ -13,6 +14,29 @@ import { salesOrderStatus } from '../salesOrderStatus.ts';
 
 describe('salesInbox helpers', () => {
     const now = '2026-12-26T10:00:00+07:00';
+
+    it('keeps lite counts and ordering for both scopes after reading the inbox groups', () => {
+        const quotations = [
+            { id: 2, status: 'QUOTATION', assigned_to_id: 10, order_date: '2026-12-24' },
+            { id: 1, status: 'QUOTATION', assigned_to_id: 20, order_date: '2026-12-24' },
+        ];
+        const overdue = [
+            { id: 3, status: 'DEPOSITED', assigned_to_id: 20, delivery_date: '2026-12-25' },
+            { id: 4, status: 'SO_PENDING', assigned_to_id: 10, delivery_date: '2026-12-23' },
+        ];
+        const lite = [...quotations, ...overdue,
+            { id: 5, status: 'CANCELLED', delivery_date: '2026-12-22' },
+            { id: 6, status: 'DEPOSITED', delivery_date: '2026-12-26' },
+        ];
+        const items = readSalesInboxOrders({ quotations, overdue });
+        for (const scope of ['MINE', 'TEAM'] as const) {
+            const options = { scope, currentUserId: 10, now };
+            assert.deepEqual(selectOpenQuotations(items, options), selectOpenQuotations(lite, options));
+            assert.deepEqual(selectOverdueDeliveryOrders(items, options), selectOverdueDeliveryOrders(lite, options));
+        }
+        assert.deepEqual(readSalesInboxOrders(null), []);
+        assert.deepEqual(readSalesInboxOrders({ quotations, overdue: {} }), quotations);
+    });
 
     describe('selectIdleLeads', () => {
         it('filters leads matching exact idle threshold and sorts most idle first', () => {

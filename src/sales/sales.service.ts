@@ -2316,6 +2316,46 @@ export class SalesService {
         'seller.id', 'seller.full_name', 'seller.username',
     ];
 
+    async findInboxView(actor?: ScopeActor | null) {
+        const scope = actor !== undefined
+            ? (await this.ownerScope?.predicate(actor, 'owner')) ?? null
+            : null;
+        const inboxQuery = () => {
+            const qb = this.orderRepo.createQueryBuilder('owner');
+            if (scope) qb.andWhere(scope.sql, scope.parameters);
+            return qb.leftJoin('owner.customer', 'customer')
+                .leftJoin('owner.assigned_to', 'seller')
+                .select([
+                    'owner.id', 'owner.order_code', 'owner.status', 'owner.assigned_to_id',
+                    'owner.customer_name', 'customer.name', 'seller.id', 'seller.full_name', 'seller.username',
+                ]);
+        };
+        const quotations = await inboxQuery()
+            .andWhere("owner.status = 'QUOTATION'")
+            .addSelect(['owner.order_date', 'owner.total_amount'])
+            .getMany();
+        const overdue = await inboxQuery()
+            .andWhere('owner.delivery_date < :today', { today: todayVN() })
+            .andWhere('owner.status::text NOT IN (:...excluded)', {
+                excluded: ['QUOTATION', 'DELIVERED', 'COMPLETED', 'CANCELLED'],
+            })
+            .addSelect('owner.delivery_date')
+            .getMany();
+
+        const summary = (order: SalesOrder) => ({
+            id: order.id, order_code: order.order_code, status: order.status,
+            assigned_to_id: order.assigned_to_id,
+            assigned_to: this.toSafeOwnerSummary(order.assigned_to),
+            customer_name: order.customer?.name || order.customer_name || null,
+        });
+        return {
+            quotations: quotations.map(order => ({
+                ...summary(order), order_date: order.order_date, total_amount: order.total_amount,
+            })),
+            overdue: overdue.map(order => ({ ...summary(order), delivery_date: order.delivery_date })),
+        };
+    }
+
     private static readonly CRM_QUOTE_CONVERTED_STATUSES = new Set([
         'SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED', 'IN_PRODUCTION',
         'PLANNED', 'MANUFACTURING_COMPLETED', 'PARTIAL_DELIVERY', 'DELIVERED', 'COMPLETED',

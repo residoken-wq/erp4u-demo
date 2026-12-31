@@ -379,10 +379,11 @@ export class SalesController {
         if (paging) return this.s.findPage(paging, req?.user ?? null);
         const rawView = view !== undefined ? view : query?.view;
         if (rawView !== undefined) {
-            if (rawView !== 'crm') throw new BadRequestException('view không hợp lệ');
+            if (rawView !== 'crm' && rawView !== 'inbox') throw new BadRequestException('view không hợp lệ');
             if (lite !== undefined || status !== undefined || query?.lite !== undefined || query?.status !== undefined) {
-                throw new BadRequestException('view=crm không dùng chung với lite hoặc status');
+                throw new BadRequestException(`view=${rawView} không dùng chung với lite hoặc status`);
             }
+            if (rawView === 'inbox') return this.s.findInboxView(req?.user ?? null);
             return this.s.findCrmView(req?.user ?? null);
         }
         const statuses = status ? String(status).split(',').map((x) => x.trim()).filter(Boolean) : undefined;
