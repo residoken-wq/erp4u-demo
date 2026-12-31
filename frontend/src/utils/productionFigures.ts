@@ -7,6 +7,8 @@ interface PlanRow {
 }
 
 interface PurchaseRow {
+    id?: number;
+    parent_po_id?: number | null;
     type?: string | null;
     status?: string | null;
     total_amount?: number | string | null;
@@ -46,6 +48,10 @@ export function summarizePlans<T extends PlanRow>(plans: readonly T[], now?: unk
 /** Đơn gộp chỉ là tổng của các đơn con nên không cộng; đơn đã hủy cũng không cộng. */
 export function summarizePurchases<T extends PurchaseRow>(orders: readonly T[], now?: unknown) {
     const counted = orders.filter(o => o.type !== 'POOLED' && o.status !== 'CANCELLED');
+    // Chờ nhận hàng tính theo đơn gửi nhà cung cấp: đơn gộp là một đơn, trễ khi nó hoặc một đơn con quá hẹn.
+    const lateParents = new Set(counted
+        .filter(o => o.parent_po_id && daysLate(o.expected_delivery_date, now) > 0)
+        .map(o => o.parent_po_id));
     const sum = (rows: readonly T[], key: 'total_amount' | 'paid_amount') =>
         rows.reduce((total, o) => total + Number(o[key] || 0), 0);
     return {
@@ -53,6 +59,7 @@ export function summarizePurchases<T extends PurchaseRow>(orders: readonly T[], 
         paid: sum(counted, 'paid_amount'),
         material: sum(counted.filter(o => o.type === 'MATERIAL'), 'total_amount'),
         outsourcing: sum(counted.filter(o => o.type === 'OUTSOURCING'), 'total_amount'),
-        overdue: counted.filter(o => has(UNDELIVERED, o.status) && daysLate(o.expected_delivery_date, now) > 0),
+        overdue: orders.filter(o => !o.parent_po_id && has(UNDELIVERED, o.status)
+            && (daysLate(o.expected_delivery_date, now) > 0 || lateParents.has(o.id))),
     };
 }

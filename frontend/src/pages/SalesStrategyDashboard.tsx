@@ -348,7 +348,7 @@ const SalesStrategyDashboard: React.FC = () => {
                 title={<span><RiseOutlined style={{ color: '#10b981' }} /> Báo cáo 4: Dự báo Doanh thu Quý</span>}
                 bordered={false}
                 style={{ borderRadius: 16, marginBottom: 24 }}
-                extra={<span style={{ fontSize: 11, color: '#888' }}>Trọng số: NEW 5% | QUALIFIED 20% | SAMPLE 50% | NEGOTIATION 80%</span>}
+                extra={<span style={{ fontSize: 11, color: '#888' }}>Trọng số: NEW 5% | CONTACTED 10% | QUALIFIED 20% | SAMPLE 50% | NEGOTIATION 80%</span>}
             >
                 {chartData.length > 0 ? (
                     <Area
@@ -533,12 +533,12 @@ const SalesStrategyDashboard: React.FC = () => {
                 <Row gutter={16} style={{ marginBottom: 16 }}>
                     <Col xs={8}>
                         <Card bordered={false} style={{ background: '#f0fdf4', borderRadius: 12, textAlign: 'center' }}>
-                            <Statistic title="Tổng giá trị tiềm năng" value={totalPotential} formatter={(v) => <span style={{ color: '#059669', fontSize: 16 }}>{fmtVND(Number(v))}</span>} />
+                            <Statistic title={`Giá trị tiềm năng (${leads.length} lead lớn nhất)`} value={totalPotential} formatter={(v) => <span style={{ color: '#059669', fontSize: 16 }}>{fmtVND(Number(v))}</span>} />
                         </Card>
                     </Col>
                     <Col xs={8}>
                         <Card bordered={false} style={{ background: '#eff6ff', borderRadius: 12, textAlign: 'center' }}>
-                            <Statistic title="Giá trị Weighted" value={totalWeighted} formatter={(v) => <span style={{ color: '#3b82f6', fontSize: 16 }}>{fmtVND(Number(v))}</span>} />
+                            <Statistic title={`Giá trị theo xác suất (${leads.length} lead)`} value={totalWeighted} formatter={(v) => <span style={{ color: '#3b82f6', fontSize: 16 }}>{fmtVND(Number(v))}</span>} />
                         </Card>
                     </Col>
                     <Col xs={8}>

@@ -82,17 +82,17 @@ const AiDashboardPage: React.FC = () => {
                 <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
                     <Col span={8}>
                         <Card>
-                            <Statistic title="Tổng số tin nhắn" value={stats?.totalRequests || 0} prefix={<MessageOutlined />} />
+                            <Statistic title="Tổng số tin nhắn" value={stats?.totalRequests ?? '—'} prefix={<MessageOutlined />} />
                         </Card>
                     </Col>
                     <Col span={8}>
                         <Card>
-                            <Statistic title="Người dùng tương tác" value={stats?.activeUsers || 0} prefix={<UserOutlined />} />
+                            <Statistic title="Người dùng tương tác" value={stats?.activeUsers ?? '—'} prefix={<UserOutlined />} />
                         </Card>
                     </Col>
                     <Col span={8}>
                         <Card>
-                            <Statistic title="Độ chính xác" value={stats?.accuracy || '100%'} prefix={<CheckCircleOutlined />} valueStyle={{ color: '#3f8600' }} />
+                            <Statistic title="Độ chính xác" value={stats?.recentFeedbacks?.length ? stats.accuracy : 'Chưa có đánh giá'} prefix={<CheckCircleOutlined />} valueStyle={stats?.recentFeedbacks?.length ? { color: '#3f8600' } : { color: '#8c8c8c', fontSize: 16 }} />
                         </Card>
                     </Col>
                 </Row>

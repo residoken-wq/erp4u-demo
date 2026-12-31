@@ -22,16 +22,16 @@ const { Title, Text } = Typography;
 
 const fmtMoney = (val: any) => Number(val).toLocaleString();
 
-const KpiCard: React.FC<{ bg: string; titleColor: string; title: string; value: number; prefix?: React.ReactNode; suffix?: string; money?: boolean; valueColor: string }> = (
+const KpiCard: React.FC<{ bg: string; titleColor: string; title: string; value?: number; prefix?: React.ReactNode; suffix?: string; money?: boolean; valueColor: string }> = (
     { bg, titleColor, title, value, prefix, suffix, money, valueColor },
 ) => (
     <Card size="small" style={{ borderRadius: 12, background: bg, border: 'none', height: '100%' }}>
         <Statistic
             title={<span style={{ fontWeight: 600, color: titleColor }}>{title}</span>}
-            value={value}
+            value={value ?? '—'}
             prefix={prefix}
-            formatter={money ? fmtMoney : undefined}
-            suffix={suffix}
+            formatter={money && value != null ? fmtMoney : undefined}
+            suffix={value == null ? undefined : suffix}
             valueStyle={{ color: valueColor }}
         />
     </Card>
@@ -71,27 +71,27 @@ export const AlertsSummaryDashboardWidget: React.FC = () => <AlertsSummaryWidget
 
 export const KpiOrdersToday: React.FC = () => {
     const { stats } = useDashboardData();
-    return <KpiCard bg="linear-gradient(135deg, #e6f7ff, #bae7ff)" titleColor="#0050b3" title="Đơn hàng hôm nay" value={stats?.sales?.ordersToday || 0} prefix={<ShoppingCartOutlined style={{ color: '#272F72' }} />} valueColor="#0050b3" />;
+    return <KpiCard bg="linear-gradient(135deg, #e6f7ff, #bae7ff)" titleColor="#0050b3" title="Đơn hàng hôm nay" value={stats?.sales?.ordersToday} prefix={<ShoppingCartOutlined style={{ color: '#272F72' }} />} valueColor="#0050b3" />;
 };
 export const KpiRevenueMonth: React.FC = () => {
     const { stats } = useDashboardData();
-    return <KpiCard bg="linear-gradient(135deg, #f6ffed, #d9f7be)" titleColor="#237804" title="Doanh thu tháng này" value={stats?.sales?.revenueMonth || 0} prefix={<DollarOutlined style={{ color: '#52c41a' }} />} money suffix="₫" valueColor="#237804" />;
+    return <KpiCard bg="linear-gradient(135deg, #f6ffed, #d9f7be)" titleColor="#237804" title="Doanh thu tháng này" value={stats?.sales?.revenueMonth} prefix={<DollarOutlined style={{ color: '#52c41a' }} />} money suffix="₫" valueColor="#237804" />;
 };
 export const KpiLowStock: React.FC = () => {
     const { stats } = useDashboardData();
-    return <KpiCard bg="linear-gradient(135deg, #fff1f0, #ffccc7)" titleColor="#a8071a" title="Cảnh báo tồn kho" value={stats?.inventory?.lowStockItems || 0} prefix={<AlertOutlined />} valueColor="#cf1322" />;
+    return <KpiCard bg="linear-gradient(135deg, #fff1f0, #ffccc7)" titleColor="#a8071a" title="Mặt hàng hết tồn" value={stats?.inventory?.lowStockItems} prefix={<AlertOutlined />} valueColor="#cf1322" />;
 };
 export const KpiPendingReceipts: React.FC = () => {
     const { stats } = useDashboardData();
-    return <KpiCard bg="linear-gradient(135deg, #fffbe6, #ffe58f)" titleColor="#ad6800" title="Phiếu nhập chờ duyệt" value={stats?.inventory?.pendingReceipts || 0} prefix={<DropboxOutlined style={{ color: '#faad14' }} />} valueColor="#ad6800" />;
+    return <KpiCard bg="linear-gradient(135deg, #fffbe6, #ffe58f)" titleColor="#ad6800" title="Phiếu nhập chờ duyệt" value={stats?.inventory?.pendingReceipts} prefix={<DropboxOutlined style={{ color: '#faad14' }} />} valueColor="#ad6800" />;
 };
 export const KpiPackingOrders: React.FC = () => {
     const { stats } = useDashboardData();
-    return <KpiCard bg="linear-gradient(135deg, #f9f0ff, #efdbff)" titleColor="#531dab" title="Đơn đang sản xuất/đóng gói" value={stats?.sales?.packingOrders || 0} prefix={<ExperimentOutlined style={{ color: '#722ed1' }} />} valueColor="#531dab" />;
+    return <KpiCard bg="linear-gradient(135deg, #f9f0ff, #efdbff)" titleColor="#531dab" title="Đơn đang sản xuất" value={stats?.sales?.packingOrders} prefix={<ExperimentOutlined style={{ color: '#722ed1' }} />} valueColor="#531dab" />;
 };
 export const KpiPendingPo: React.FC = () => {
     const { stats } = useDashboardData();
-    return <KpiCard bg="linear-gradient(135deg, #e6fffb, #b5f5ec)" titleColor="#006d75" title="Đơn mua đã gửi chờ nhận" value={stats?.purchasing?.pendingPO || 0} prefix={<ShopOutlined style={{ color: '#13c2c2' }} />} valueColor="#006d75" />;
+    return <KpiCard bg="linear-gradient(135deg, #e6fffb, #b5f5ec)" titleColor="#006d75" title="Đơn mua chờ nhận hàng" value={stats?.purchasing?.pendingPO} prefix={<ShopOutlined style={{ color: '#13c2c2' }} />} valueColor="#006d75" />;
 };
 
 /** Tổng `remaining` của danh sách công nợ từ API tài chính sẵn có (quyền FINANCE:view, API tự kiểm quyền). */

@@ -4,6 +4,8 @@ import {
   excludeInternalProductionSql,
 } from '../../sales/internal-production-order';
 import { SalesOrderStatus } from '../../sales/sales-order.entity';
+import { In, IsNull } from 'typeorm';
+import { POStatus } from '../../purchasing/entities/purchase-order.entity';
 import { DashboardController } from '../dashboard.controller';
 
 describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
@@ -34,6 +36,12 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
     return { qb, state };
   }
 
+  function createStockRepo(row?: { count: string }) {
+    const qb: any = { getRawOne: jest.fn().mockResolvedValue(row) };
+    for (const m of ['select', 'groupBy', 'addGroupBy', 'having', 'limit']) qb[m] = jest.fn(() => qb);
+    return { createQueryBuilder: jest.fn(() => qb), qb };
+  }
+
   function createHarness() {
     const getNetSalesRevenue = jest.fn().mockResolvedValue(100000);
     const { qb, state } = createOrderQb();
@@ -41,7 +49,7 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
       createQueryBuilder: jest.fn(() => qb),
       count: jest.fn().mockResolvedValue(1),
     };
-    const stockRepo: any = { count: jest.fn().mockResolvedValue(0) };
+    const stockRepo: any = createStockRepo();
     const receiptRepo: any = { count: jest.fn().mockResolvedValue(0) };
     const poRepo: any = { count: jest.fn().mockResolvedValue(0) };
 
@@ -115,7 +123,7 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
       createQueryBuilder: jest.fn(() => qb),
       count: jest.fn(async (opts?: any) => sampleOrders.filter((o) => o.status === opts?.where?.status).length),
     };
-    const stockRepo: any = { count: jest.fn().mockResolvedValue(0) };
+    const stockRepo: any = createStockRepo();
     const receiptRepo: any = { count: jest.fn().mockResolvedValue(0) };
     const poRepo: any = { count: jest.fn().mockResolvedValue(0) };
 
@@ -131,5 +139,28 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
     expect(result.sales.packingOrders).toBe(1);
     expect(result.sales.revenueMonth).toBe(550000);
     expect(getNetSalesRevenue).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), 7);
+  });
+
+  it('đếm mặt hàng hết tồn theo tổng mọi kho và đơn mua chờ nhận theo đơn gốc', async () => {
+    const { qb } = createOrderQb();
+    const stockRepo: any = createStockRepo({ count: '4' });
+    const poRepo: any = { count: jest.fn().mockResolvedValue(6) };
+    const controller = new DashboardController(
+      { createQueryBuilder: jest.fn(() => qb), count: jest.fn().mockResolvedValue(0) } as any,
+      stockRepo, { count: jest.fn().mockResolvedValue(0) } as any, poRepo,
+      { getNetSalesRevenue: jest.fn().mockResolvedValue(0) } as any,
+    );
+
+    const result = await controller.getStats();
+
+    expect(result.inventory.lowStockItems).toBe(4);
+    expect(stockRepo.qb.having).toHaveBeenCalledWith('SUM(stock.quantity) <= 0');
+    expect(result.purchasing.pendingPO).toBe(6);
+    expect(poRepo.count).toHaveBeenCalledWith({
+      where: {
+        status: In([POStatus.SENT, POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED]),
+        parent_po_id: IsNull(),
+      },
+    });
   });
 });

@@ -310,7 +310,7 @@ export class PurchasingService {
                 where,
                 select: {
                     id: true, po_code: true, type: true, status: true, total_amount: true,
-                    paid_amount: true, expected_delivery_date: true, created_at: true,
+                    paid_amount: true, expected_delivery_date: true, created_at: true, parent_po_id: true,
                 },
                 order: { created_at: 'DESC' },
             });
