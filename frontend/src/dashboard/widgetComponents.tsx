@@ -7,7 +7,8 @@ import {
     AlertOutlined, PlusOutlined, ExperimentOutlined, FileTextOutlined,
     CheckSquareOutlined, RightOutlined, FireOutlined, IdcardOutlined, BankOutlined,
 } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
+import { LOW_STOCK_PATH } from '../utils/minStock';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import api from '../utils/api';
@@ -22,12 +23,14 @@ const { Title, Text } = Typography;
 
 const fmtMoney = (val: any) => Number(val).toLocaleString();
 
-const KpiCard: React.FC<{ bg: string; titleColor: string; title: string; value?: number; prefix?: React.ReactNode; suffix?: string; money?: boolean; valueColor: string }> = (
-    { bg, titleColor, title, value, prefix, suffix, money, valueColor },
+const KpiCard: React.FC<{ href?: string; bg: string; titleColor: string; title: string; value?: number; prefix?: React.ReactNode; suffix?: string; money?: boolean; valueColor: string }> = (
+    { href, bg, titleColor, title, value, prefix, suffix, money, valueColor },
 ) => (
     <Card size="small" style={{ borderRadius: 12, background: bg, border: 'none', height: '100%' }}>
         <Statistic
-            title={<span style={{ fontWeight: 600, color: titleColor }}>{title}</span>}
+            title={href
+                ? <Link to={href} style={{ fontWeight: 600, color: titleColor }}>{title}</Link>
+                : <span style={{ fontWeight: 600, color: titleColor }}>{title}</span>}
             value={value ?? '—'}
             prefix={prefix}
             formatter={money && value != null ? fmtMoney : undefined}
@@ -79,7 +82,7 @@ export const KpiRevenueMonth: React.FC = () => {
 };
 export const KpiLowStock: React.FC = () => {
     const { stats } = useDashboardData();
-    return <KpiCard bg="linear-gradient(135deg, #fff1f0, #ffccc7)" titleColor="#a8071a" title="Mặt hàng hết tồn" value={stats?.inventory?.lowStockItems} prefix={<AlertOutlined />} valueColor="#cf1322" />;
+    return <KpiCard bg="linear-gradient(135deg, #fff1f0, #ffccc7)" titleColor="#a8071a" title="Hàng hết hoặc sắp hết" href={LOW_STOCK_PATH} value={stats?.inventory?.lowStockItems} prefix={<AlertOutlined />} valueColor="#cf1322" />;
 };
 export const KpiPendingReceipts: React.FC = () => {
     const { stats } = useDashboardData();

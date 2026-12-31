@@ -310,6 +310,7 @@ async function loadInventoryPage(opts: {
         },
         '../config/packages': { PackageKey },
         '../components/common/EmptyOptionsHint': { default: () => null, __esModule: true },
+        '../components/inventory/LowStockPanel': { default: () => null, __esModule: true },
         '../components/common/catalogStatus': { CatalogInactiveTag: () => null },
         '../utils/stateGuards': stateGuards,
         './inventory/inventoryTabState': tabState,

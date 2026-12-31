@@ -23,6 +23,7 @@ import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
 import useResponsiveModalWidth from '../hooks/useResponsiveModalWidth';
 import useMobile from '../hooks/useMobile';
+import LowStockPanel from '../components/inventory/LowStockPanel';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewGoodsReceiptModal from '../components/documents/ScanReviewGoodsReceiptModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
@@ -1614,6 +1615,11 @@ const InventoryPage: React.FC = () => {
                             />
                         </Tabs.TabPane>
                     ))}
+
+                    {/* TAB HẾT VÀ SẮP HẾT (chỉ gọi API khi mở tab; mở lại thì tải lại) */}
+                    <Tabs.TabPane tab={<span><AlertOutlined /> Hết và sắp hết</span>} key="LOW_STOCK" destroyInactiveTabPane>
+                        <LowStockPanel />
+                    </Tabs.TabPane>
 
                     {/* TAB LỊCH SỬ */}
                     <Tabs.TabPane tab={<span><HistoryOutlined /> Nhật Ký GD</span>} key="HISTORY">

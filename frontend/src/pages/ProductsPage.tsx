@@ -50,6 +50,7 @@ import {
     isRestrictedProductMode,
 } from '../utils/productsPaging';
 import { prepareProductSavePayload } from '../utils/comboCostHelper';
+import { MIN_STOCK_HINT, withMinStockForSave } from '../utils/minStock';
 import { buildVariantNaming } from '../utils/variantNaming';
 import { escapeHtml } from '../utils/sanitizeHtml';
 import { sanitizePrintImageUrl } from '../utils/portalPrintHtml';
@@ -789,10 +790,10 @@ const ProductsPage: React.FC = () => {
             return;
         }
         try {
-            const payload = prepareProductSavePayload(values, {
-                canViewCost,
-                editingProductType: editingItem?.product_type,
-            });
+            const payload = prepareProductSavePayload(
+                withMinStockForSave(values, { isCombo: editingItem?.product_type === 'COMBO', editing: editingItem }),
+                { canViewCost, editingProductType: editingItem?.product_type },
+            );
             let savedProduct: any;
 
             if (editingItem) {
@@ -1897,6 +1898,11 @@ const ProductsPage: React.FC = () => {
                                             <Form.Item name="profit_margin" label="Lợi nhuận mong muốn (%)" tooltip="Lấy từ Danh mục nếu tạo mới, có thể override tại đây"><InputNumber style={{ width: '100%' }} addonAfter="%" min={0} max={99} /></Form.Item>
                                         )}
                                         <Form.Item name="quantity_in_stock" label="Tồn kho"><InputNumber style={{ width: '100%' }} disabled /></Form.Item>
+                                        {editingItem?.product_type !== 'COMBO' && (
+                                            <Form.Item name="min_stock" label="Tồn tối thiểu" extra={MIN_STOCK_HINT}>
+                                                <InputNumber style={{ width: '100%' }} min={0} precision={2} />
+                                            </Form.Item>
+                                        )}
                                     </Col>
 
                                     <Col xs={24} md={8}>
