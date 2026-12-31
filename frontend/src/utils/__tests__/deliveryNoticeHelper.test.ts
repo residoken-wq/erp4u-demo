@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import dayjs from 'dayjs';
+import { formatVnDate } from '../dateUtils.ts';
 import {
     DEFAULT_DELIVERY_NOTICE_TEMPLATES,
     PLACEHOLDER_GUIDE,
@@ -47,7 +47,7 @@ describe('deliveryNoticeHelper', () => {
         assert.equal(parts[1], 'Anh/Chị');
         assert.equal(parts[2], '');
         assert.equal(parts[3], 'Theo địa chỉ đã thống nhất');
-        assert.equal(parts[4], dayjs().format('DD/MM/YYYY'));
+        assert.equal(parts[4], formatVnDate(new Date()));
         assert.equal(parts[5], 'PXK-ERP4U');
         assert.equal(parts[6], '');
         assert.equal(parts[7], '• Hàng theo phiếu xuất kho');
