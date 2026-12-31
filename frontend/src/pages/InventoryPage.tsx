@@ -533,7 +533,11 @@ const InventoryPage: React.FC = () => {
                 } else {
                     const errMsg = error?.response?.data?.message || 'Lỗi tải dữ liệu tab';
                     updateResourceStatus(key, { error: errMsg });
-                    if (key === 'pendingReceipts') void loadBadge('RECEIPTS');
+                    if (key === 'history') {
+                        // Không để dòng của trang/bộ lọc trước nằm dưới bộ lọc mới
+                        setHistory([]);
+                        setHistoryTotal(0);
+                    } else if (key === 'pendingReceipts') void loadBadge('RECEIPTS');
                     else if (key === 'pendingDeliveries') void loadBadge('EXPORT_REQUESTS');
                     else if (key === 'goodsIssues') void loadBadge('GOODS_ISSUE');
                 }
@@ -1687,7 +1691,7 @@ const InventoryPage: React.FC = () => {
                             rowKey="id"
                             scroll={{ x: 'max-content' }}
                             locale={{
-                                emptyText: hasActiveHistoryFilter({
+                                emptyText: resourceStatus.history.error ? 'Chưa tải được giao dịch' : hasActiveHistoryFilter({
                                     q: historySearch,
                                     type: historyType,
                                     warehouse: historyWarehouse,
