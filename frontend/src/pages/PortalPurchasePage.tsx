@@ -14,7 +14,7 @@ import { buildPortalPurchasePrintHtml } from '../utils/portalPrintHtml';
 import { extractPortalExpiredMessage } from '../utils/portalLinkHelper';
 import useMobile from '../hooks/useMobile';
 import {
-    computePortalPurchaseTotals,
+    computePortalPurchaseTotals, newSupplierRequest, portalAmountRows, portalAmountHtml,
     getPortalPurchaseColumnVisibility,
     getPrintDesignTypeMeta,
 } from '../utils/supplierPortalHelpers';
@@ -41,7 +41,7 @@ const PortalPurchasePage: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
     const [lockedPackage, setLockedPackage] = useState<string | null>(null);
-    const [isProgressOpen, setIsProgressOpen] = useState(false);
+    const [progressRequest, setProgressRequest] = useState<ReturnType<typeof newSupplierRequest> | null>(null);
     const [isRejectOpen, setIsRejectOpen] = useState(false);
     const [actionLoading, setActionLoading] = useState(false);
     const [progressForm] = Form.useForm();
@@ -85,6 +85,7 @@ const PortalPurchasePage: React.FC = () => {
                             'Thao tác thành công!'
             );
             fetchData();
+            return true;
         } catch (e: any) {
             const expMsg = extractPortalExpiredMessage(e);
             if (expMsg) {
@@ -93,8 +94,9 @@ const PortalPurchasePage: React.FC = () => {
                 return;
             }
             message.error(e?.response?.data?.message || 'Có lỗi xảy ra');
+        } finally {
+            setActionLoading(false);
         }
-        setActionLoading(false);
     };
 
     const handleConfirm = () => {
@@ -131,11 +133,14 @@ const PortalPurchasePage: React.FC = () => {
             return;
         }
 
-        await doAction('UPDATE_PROGRESS', {
+        if (!progressRequest) return;
+        const success = await doAction(progressRequest.action, {
+            client_request_id: progressRequest.client_request_id,
             items: itemsToUpdate,
             note: values.note
         });
-        setIsProgressOpen(false);
+        if (!success) return;
+        setProgressRequest(null);
         progressForm.resetFields();
         setProgressItems({});
     };
@@ -185,6 +190,7 @@ const PortalPurchasePage: React.FC = () => {
 
     const colVis = getPortalPurchaseColumnVisibility(data.items, isMobile);
     const { total: itemsTotal, actualTotal: itemsActualTotal } = computePortalPurchaseTotals(data.items);
+    const amountRows = portalAmountRows(itemsTotal, data.total_amount);
     const itemColumns = [
         {
             title: 'Mã SKU / Tên Hàng',
@@ -242,8 +248,8 @@ const PortalPurchasePage: React.FC = () => {
                         <Dropdown
                             menu={{
                                 items: [
-                                    { key: '3', label: 'Mẫu Tiêu Chuẩn', onClick: () => handlePrintPO(data, [], 'STANDARD', true, companyConfig || {}) },
-                                    { key: '4', label: 'Mẫu Gia Công (Có Đơn giá)', onClick: () => handlePrintPO(data, [], 'OUTSOURCING', true, companyConfig || {}) },
+                                    { key: '3', label: 'Mẫu Tiêu Chuẩn', onClick: () => handlePrintPO(data, [], 'STANDARD', true, companyConfig || {}, true) },
+                                    { key: '4', label: 'Mẫu Gia Công (Có Đơn giá)', onClick: () => handlePrintPO(data, [], 'OUTSOURCING', true, companyConfig || {}, true) },
                                     { key: '5', label: 'Mẫu Gia Công (Ẩn Giá)', onClick: () => handlePrintPO(data, [], 'OUTSOURCING', false, companyConfig || {}) },
                                     { type: 'divider' },
                                     { key: '1', label: 'Mẫu của NCC / NGC (Đầy đủ)', onClick: () => handlePrint('full') },
@@ -291,7 +297,7 @@ const PortalPurchasePage: React.FC = () => {
                         )}
                         {['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(data.status) && (
                             <>
-                                <Button type="default" size="large" icon={<BarChartOutlined />} onClick={() => setIsProgressOpen(true)}>
+                                <Button type="default" size="large" icon={<BarChartOutlined />} onClick={() => setProgressRequest(newSupplierRequest('UPDATE_PROGRESS'))}>
                                     Cập nhật tiến độ
                                 </Button>
                                 <Button type="primary" size="large" style={{ background: '#13c2c2', borderColor: '#13c2c2' }} icon={<TruckOutlined />} onClick={handleMarkCompleted} loading={actionLoading}>
@@ -323,20 +329,23 @@ const PortalPurchasePage: React.FC = () => {
                     size="small"
                     scroll={isMobile ? { x: 'max-content' } : undefined}
                     columns={itemColumns}
-                    summary={isMobile ? undefined : (pageData: readonly any[]) => {
-                        const { total, actualTotal } = computePortalPurchaseTotals(pageData);
-                        return (
-                            <Table.Summary.Row style={{ background: '#fafafa' }}>
-                                <Table.Summary.Cell index={0} colSpan={6} align="right"><b>TỔNG CỘNG</b></Table.Summary.Cell>
-                                <Table.Summary.Cell index={1} align="right"><b style={{ fontSize: 16, color: '#272F72' }}>{total.toLocaleString()} ₫</b></Table.Summary.Cell>
-                                <Table.Summary.Cell index={2} colSpan={2} align="right"><b style={{ fontSize: 16, color: '#52c41a' }}>{actualTotal.toLocaleString()} ₫</b></Table.Summary.Cell>
-                                <Table.Summary.Cell index={3}></Table.Summary.Cell>
-                            </Table.Summary.Row>
-                        );
-                    }}
+                    summary={isMobile ? undefined : () => (
+                        <Table.Summary>
+                            {amountRows.map(({ label, value }, index) => (
+                                <Table.Summary.Row key={label} style={{ background: '#fafafa' }}>
+                                    <Table.Summary.Cell index={0} colSpan={6} align="right"><b>{label}</b></Table.Summary.Cell>
+                                    <Table.Summary.Cell index={1} align="right"><b style={{ fontSize: 16, color: '#272F72' }}>{value.toLocaleString()} ₫</b></Table.Summary.Cell>
+                                    <Table.Summary.Cell index={2} colSpan={2} align="right">
+                                        {index === 0 && <b style={{ fontSize: 16, color: '#52c41a' }}>{itemsActualTotal.toLocaleString()} ₫</b>}
+                                    </Table.Summary.Cell>
+                                    <Table.Summary.Cell index={3}></Table.Summary.Cell>
+                                </Table.Summary.Row>
+                            ))}
+                        </Table.Summary>
+                    )}
                 />
-                {isMobile && (
-                    <div
+                {isMobile && amountRows.map(({ label, value }, index) => (
+                    <div key={label}
                         style={{
                             display: 'flex',
                             justifyContent: 'space-between',
@@ -350,15 +359,15 @@ const PortalPurchasePage: React.FC = () => {
                             borderRadius: 8,
                         }}
                     >
-                        <b>TỔNG CỘNG</b>
+                        <b>{label}</b>
                         <Space size={12} wrap>
-                            <b style={{ fontSize: 16, color: '#272F72' }}>{itemsTotal.toLocaleString()} ₫</b>
-                            {itemsActualTotal > 0 && (
+                            <b style={{ fontSize: 16, color: '#272F72' }}>{value.toLocaleString()} ₫</b>
+                            {index === 0 && itemsActualTotal > 0 && (
                                 <b style={{ fontSize: 15, color: '#52c41a' }}>Thực tế: {itemsActualTotal.toLocaleString()} ₫</b>
                             )}
                         </Space>
                     </div>
-                )}
+                ))}
             </div>
 
             {/* SUPPLIER PO TEMPLATE VIEW */}
@@ -379,6 +388,7 @@ const PortalPurchasePage: React.FC = () => {
                                 <tbody>
                                     ${data.items?.map((i: any, idx: number) => `<tr><td style="padding: 5px; text-align: center;">${idx + 1}</td><td style="padding: 5px">${data.type === 'OUTSOURCING' ? i.product?.sku || i.material?.sku || '-' : i.product?.name || i.material?.name || i.description || '-'}</td><td style="padding: 5px">${i.description || '-'}</td><td style="padding: 5px; text-align: center;">${Number(i.quantity).toLocaleString()}</td><td style="padding: 5px; text-align: center;">${Number(i.unit_price || 0).toLocaleString()}</td><td style="padding: 5px; text-align: center;">${Number(i.subtotal || 0).toLocaleString()}</td></tr>`).join('') || ''}
                                 </tbody>
+                                <tfoot>${portalAmountHtml(data, 6)}</tfoot>
                             </table>`)}
                         style={{ padding: 20, border: '1px solid #f0f0f0', borderRadius: 8, minHeight: 100 }}
                     />
@@ -509,8 +519,8 @@ const PortalPurchasePage: React.FC = () => {
             {/* UPDATE PROGRESS MODAL */}
             <Modal
                 title="Cập nhật Tiến độ Gia công"
-                open={isProgressOpen}
-                onCancel={() => setIsProgressOpen(false)}
+                open={!!progressRequest}
+                onCancel={() => setProgressRequest(null)}
                 onOk={() => progressForm.submit()}
                 okText="Gửi cập nhật"
                 confirmLoading={actionLoading}

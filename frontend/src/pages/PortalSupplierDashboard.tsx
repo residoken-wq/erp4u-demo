@@ -1,3 +1,4 @@
+import { newSupplierRequest } from '../utils/supplierPortalHelpers';
 import { formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -128,7 +129,7 @@ const PortalSupplierDashboard: React.FC = () => {
     };
 
     const openQcModal = (item: any) => {
-        setSelectedItemForQc(item);
+        setSelectedItemForQc({ ...item, request: newSupplierRequest('SUBMIT_QC') });
         qcForm.resetFields();
         setQcModalOpen(true);
     };
@@ -140,9 +141,9 @@ const PortalSupplierDashboard: React.FC = () => {
         try {
             setActionLoading(true);
             const res = await axios.post(`${API_URL}/purchasing/portal/${targetPoUuid}/action`, {
-                action: 'SUBMIT_QC',
+                ...values,
+                ...selectedItemForQc.request,
                 item_id: selectedItemForQc.id,
-                ...values
             });
             const hasRemaining = getItemQcRemaining(res.data, targetItemId) !== null;
             setData((prev: any) => applySupplierActionToPortalData(prev, targetPoUuid, res.data));

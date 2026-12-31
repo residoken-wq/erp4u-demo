@@ -1,3 +1,4 @@
+import { runPortalWrite } from '../public/portal-write-request';
 import { assertPortalActive, orderExpiry, supplierExpiry, qcRemaining, QC_LIMIT } from '../common/portal-links';
 import { toBusinessDate } from '../common/business-date';
 import { lockFinanceRow } from '../finance/finance-locks';
@@ -862,7 +863,8 @@ export class PurchasingService {
                 throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái đơn mua.');
             }
 
-            if (updatesSupplier && Number(data.supplier_id) !== Number(po.supplier_id)) {
+            const supplierChanged = updatesSupplier && Number(data.supplier_id) !== Number(po.supplier_id);
+            if (supplierChanged) {
                 if (po.parent_po_id) throw new BadRequestException('Vui lòng đổi nhà cung cấp trên PO gộp.');
                 const outsourcing = (group ?? [po]).filter(order => order.type === POType.OUTSOURCING && order.status !== POStatus.CANCELLED);
                 if (outsourcing.length) {
@@ -891,12 +893,19 @@ export class PurchasingService {
                     if (receipts || await this.hasPurchasePayments(manager, group)) {
                         throw new BadRequestException('Không thể đổi nhà cung cấp khi PO gộp hoặc PO con đã có phiếu nhập kho hoặc phiếu chi, kể cả phiếu nháp.');
                     }
+                    for (const child of group) {
+                        if (child.parent_po_id === id && Number(child.supplier_id) !== Number(data.supplier_id)) {
+                            await this.renewPortalLink(child.id, poRepo);
+                        }
+                    }
                     po.supplier_id = Number(data.supplier_id);
                     await poRepo.update({ parent_po_id: id }, { supplier_id: po.supplier_id });
                 }
             }
 
-            return this.applyAndSavePoUpdate(po, data, poRepo, poItemRepo);
+            const saved = await this.applyAndSavePoUpdate(po, data, poRepo, poItemRepo);
+            if (supplierChanged) await this.renewPortalLink(id, poRepo, saved);
+            return saved;
         });
     }
 
@@ -1808,12 +1817,13 @@ export class PurchasingService {
         });
     }
 
-    async renewPortalLink(id: number) {
+    async renewPortalLink(id: number, repo = this.poRepo, saved?: PurchaseOrder) {
         const uuid = uuidv4();
-        const result = await this.poRepo.createQueryBuilder().update()
+        const result = await repo.createQueryBuilder().update()
             .set({ uuid, portal_issued_at: () => 'now()' }).where({ id })
             .returning(['portal_issued_at', 'status']).execute();
         if (!result.affected) throw new NotFoundException('Đơn hàng không tồn tại');
+        if (saved) Object.assign(saved, { uuid, portal_issued_at: result.raw[0].portal_issued_at });
         return { uuid, expires_at: orderExpiry(result.raw[0]) };
     }
 
@@ -1864,12 +1874,9 @@ export class PurchasingService {
     }
 
     async supplierAction(uuid: string, action: SupplierAction) {
-        const saved = await this.poRepo.manager.transaction(async manager => {
+        let pfoId: number | null | undefined;
+        const write = async (manager: EntityManager, po: PurchaseOrder) => {
             const orders = manager.getRepository(PurchaseOrder);
-            const po = await orders.findOne({ where: { uuid }, lock: { mode: 'pessimistic_write' } });
-            if (!po) throw new NotFoundException('Đơn hàng không tồn tại');
-
-            assertPortalActive(orderExpiry(po), Date.now());
             const originalStatus = po.status;
             const awaitingConfirmation = [POStatus.DRAFT, POStatus.SENT].includes(originalStatus);
             const inProgress = [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED].includes(originalStatus);
@@ -1983,11 +1990,24 @@ export class PurchasingService {
                 if (update.affected !== 1) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
                 po.outsourcing_delivery_info = info;
             }
-            po.items = items;
-            return po;
+            pfoId = po.pfo_id;
+            return this.portalOrder(orders, uuid);
+        };
+
+        const response = await this.poRepo.manager.transaction(async manager => {
+            const orders = manager.getRepository(PurchaseOrder);
+            const po = await orders.findOne({ where: { uuid }, lock: { mode: 'pessimistic_write' } });
+            if (!po) throw new NotFoundException('Đơn hàng không tồn tại');
+
+            assertPortalActive(orderExpiry(po), Date.now());
+            if ((action.action === 'UPDATE_PROGRESS' || action.action === 'SUBMIT_QC') && action.client_request_id) {
+                return runPortalWrite(manager, ['supplier-po', po.id, po.uuid, action.action], action, undefined,
+                    () => write(manager, po));
+            }
+            return write(manager, po);
         });
-        if (saved.pfo_id) await this.planningService.checkAndUpdatePfoStatus(saved.pfo_id);
-        return this.portalOrder(this.poRepo, uuid);
+        if (pfoId) await this.planningService.checkAndUpdatePfoStatus(pfoId);
+        return response;
     }
 
     // --- MỚI: TỔNG HỢP NHU CẦU MUA HÀNG (PO GỘP) ---
@@ -2320,6 +2340,11 @@ export class PurchasingService {
 
             await repo.save(pooledPO);
 
+            for (const child of childPos) {
+                if (Number(child.supplier_id || 0) !== Number(supplierId)) {
+                    await this.renewPortalLink(child.id, repo);
+                }
+            }
             // Link child POs to this Pooled PO
             await repo.update({ id: In(sortedChildIds) }, { parent_po_id: pooledPO.id, supplier_id: supplierId });
 
@@ -2559,7 +2584,7 @@ export class PurchasingService {
         assertPortalActive(supplierExpiry(supplier.portal_issued_at), Date.now());
 
         const po = await this.poRepo.findOne({
-            where: { id: Number(poId), supplier_id: supplier.id }
+            where: { id: Number(poId), supplier_id: supplier.id, status: Not(POStatus.DRAFT) }
         });
         if (!po) {
             throw new NotFoundException('Không tìm thấy đơn mua hàng hoặc đơn không thuộc nhà cung cấp này');

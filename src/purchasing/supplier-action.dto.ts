@@ -1,3 +1,4 @@
+import { isUUID } from 'class-validator';
 import { BadRequestException } from '@nestjs/common';
 
 interface ItemProgress {
@@ -9,8 +10,8 @@ export type SupplierAction = { note?: string } & (
     | { action: 'CONFIRM' }
     | { action: 'REJECT'; reason?: string }
     | { action: 'MARK_COMPLETED'; photos?: string[] }
-    | { action: 'UPDATE_PROGRESS'; items?: ItemProgress[]; completed_qty?: number; photos?: string[] }
-    | { action: 'SUBMIT_QC'; item_id?: number; inspected_quantity: number; passed_quantity: number; defect_quantity: number }
+    | { action: 'UPDATE_PROGRESS'; client_request_id?: string; items?: ItemProgress[]; completed_qty?: number; photos?: string[] }
+    | { action: 'SUBMIT_QC'; client_request_id?: string; item_id?: number; inspected_quantity: number; passed_quantity: number; defect_quantity: number }
 );
 
 function invalid(): never {
@@ -26,6 +27,12 @@ function fields(value: unknown, allowed: string[]): Record<string, unknown> {
 function optionalText(value: unknown, max: number): string | undefined {
     if (value == null) return;
     if (typeof value !== 'string' || value.length > max) invalid();
+    return value;
+}
+
+function requestId(value: unknown): string | undefined {
+    if (value === undefined) return;
+    if (typeof value !== 'string' || !isUUID(value)) invalid();
     return value;
 }
 
@@ -63,8 +70,8 @@ export function parseSupplierAction(body: unknown): SupplierAction {
             return { action, note: optionalText(data.note, 4000), photos: photos(data.photos) };
         }
         case 'UPDATE_PROGRESS': {
-            const data = fields(body, [...common, 'photos', 'items', 'completed_qty']);
-            const base = { action, note: optionalText(data.note, 4000), photos: photos(data.photos) } as const;
+            const data = fields(body, [...common, 'client_request_id', 'photos', 'items', 'completed_qty']);
+            const base = { action, client_request_id: requestId(data.client_request_id), note: optionalText(data.note, 4000), photos: photos(data.photos) } as const;
             if (data.items === undefined) return { ...base, completed_qty: quantity(data.completed_qty, Number.MIN_VALUE) };
             if (data.completed_qty !== undefined || !Array.isArray(data.items) ||
                 !data.items.length || data.items.length > 100) invalid();
@@ -76,13 +83,13 @@ export function parseSupplierAction(body: unknown): SupplierAction {
             return { ...base, items };
         }
         case 'SUBMIT_QC': {
-            const data = fields(body, [...common, 'item_id', 'inspected_quantity', 'passed_quantity', 'defect_quantity']);
+            const data = fields(body, [...common, 'client_request_id', 'item_id', 'inspected_quantity', 'passed_quantity', 'defect_quantity']);
             const inspected = quantity(data.inspected_quantity, 1);
             const passed = quantity(data.passed_quantity, 0);
             const defects = quantity(data.defect_quantity ?? 0, 0);
             if (passed > inspected || defects > inspected - passed + Number.EPSILON * inspected) invalid();
             return {
-                action, note: optionalText(data.note, 4000),
+                action, client_request_id: requestId(data.client_request_id), note: optionalText(data.note, 4000),
                 item_id: data.item_id === undefined ? undefined : itemId(data.item_id),
                 inspected_quantity: inspected, passed_quantity: passed, defect_quantity: defects,
             };

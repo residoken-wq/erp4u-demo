@@ -116,3 +116,23 @@ export function computePortalPurchaseTotals(items: readonly any[] | null | undef
     }
     return { total, actualTotal };
 }
+
+export function newSupplierRequest(action: 'UPDATE_PROGRESS' | 'SUBMIT_QC') {
+    return { action, client_request_id: crypto.randomUUID() };
+}
+
+export function portalAmountRows(subtotal: number, amount: unknown) {
+    const rows = [{ label: 'Cộng tiền hàng', value: subtotal }];
+    const total = Number(amount ?? subtotal);
+    if (Number.isFinite(total) && total !== subtotal) {
+        rows.push({ label: 'Thuế/khác', value: total - subtotal }, { label: 'Tổng đơn', value: total });
+    }
+    return rows;
+}
+
+export function portalAmountHtml(data: any, columns: number) {
+    const { total } = computePortalPurchaseTotals(data.items);
+    return portalAmountRows(total, data.total_amount).map(({ label, value }) =>
+        `<tr style="text-align:right;font-weight:bold"><td colspan="${columns - 1}">${label}</td><td>${value.toLocaleString()} ₫</td></tr>`
+    ).join('');
+}

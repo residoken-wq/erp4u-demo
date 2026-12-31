@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PURCHASE_ORDER_STATUS } from '../bodFollowUpViews.ts';
 import {
-    computePortalPurchaseTotals,
+    computePortalPurchaseTotals, newSupplierRequest, portalAmountRows,
     getPortalPurchaseColumnVisibility,
     getPrintDesignTypeMeta,
     getRecruitmentInterviewStatus,
@@ -98,4 +98,22 @@ test('computePortalPurchaseTotals sums subtotal and actual_subtotal safely', () 
         { total: 200000, actualTotal: 100000 },
     );
     assert.deepEqual(computePortalPurchaseTotals(undefined), { total: 0, actualTotal: 0 });
+});
+
+test('tổng đơn chỉ tách dòng khi khác tiền hàng', () => {
+    const goods = { label: 'Cộng tiền hàng', value: 100 };
+    assert.deepEqual(portalAmountRows(100, '100'), [goods]);
+    assert.deepEqual(portalAmountRows(100, 0), [goods, { label: 'Thuế/khác', value: -100 }, { label: 'Tổng đơn', value: 0 }]);
+});
+
+test('mỗi lần mở biểu mẫu có một UUID dùng cho các lần gửi lại', () => {
+    for (const action of ['UPDATE_PROGRESS', 'SUBMIT_QC'] as const) {
+        const form = newSupplierRequest(action);
+        const submit = () => ({ ...form, note: 'Demo' });
+        const first = submit();
+        assert.equal(first.action, action);
+        assert.match(first.client_request_id, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+        assert.deepEqual(submit(), first);
+        assert.notEqual(newSupplierRequest(action).client_request_id, first.client_request_id);
+    }
 });

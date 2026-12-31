@@ -1,3 +1,4 @@
+import { portalAmountHtml } from './supplierPortalHelpers.ts';
 import { formatVnDate, formatVnLongDate } from './dateUtils.ts';
 import { portalProductName, resolvePortalPaymentState } from './portalQuote.ts';
 import { escapeHtml, sanitizeClientHtml } from './sanitizeHtml.ts';
@@ -563,6 +564,7 @@ export function buildPortalPurchasePrintHtml(data: any, mode: 'full' | 'no-price
                 <tbody>
                     ${itemsRows}
                 </tbody>
+                <tfoot>${portalAmountHtml(data, 8)}</tfoot>
             </table>`
     : `<table style="width: 100%; border-collapse: collapse; margin-top: 10px;" border="1">
                 <thead><tr><th style="padding: 5px">STT</th><th style="padding: 5px">Sản phẩm/NPL</th><th style="padding: 5px">Công đoạn</th><th style="padding: 5px">Mô tả SX</th><th style="padding: 5px">ĐVT</th><th style="padding: 5px">Số lượng</th></tr></thead>
