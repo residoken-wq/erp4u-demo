@@ -29,6 +29,7 @@ import { hasPrivateUpload, PRIVATE_FILE_MODULES, privateModuleFolder } from '../
 import { FILE_STORAGE, FileStorage, PRIVATE_FILE_STORAGE } from '../common/storage/file-storage.interface';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { resolveCoreAsset } from '../common/utils/asset-path.util';
+import { normalizeMinStock } from '../common/utils/min-stock.util';
 import { InventoryService } from '../inventory/inventory.service';
 import { WarehousesService } from '../inventory/warehouses.service';
 
@@ -827,6 +828,11 @@ export class UploadService {
     return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
   }
 
+  private extractMinStock(row: Record<string, any>) {
+    const raw = row['minstock'] ?? row['tontoithieu'] ?? row['muctontoithieu'] ?? row['tonkhotoithieu'];
+    return normalizeMinStock(this.optionalNumber(raw));
+  }
+
   private extractOptionalStockQty(row: Record<string, any>): number | null {
     const rawQty = row['quantityinstock'] ?? row['qty'] ?? row['ton'] ?? row['tonkho'] ?? row['soluong'];
     if (rawQty === undefined || rawQty === null || String(rawQty).trim() === '') {
@@ -965,6 +971,7 @@ export class UploadService {
         const matCode = code.toString().trim();
         const matData: Partial<Material> = {
           code: matCode,
+          min_stock: this.extractMinStock(row) ?? null,
           name: (row['name'] ?? row['ten'] ?? row['tennguyenlieu'] ?? '').toString().trim(),
           category: (row['category'] ?? row['nhom'] ?? row['nhomnguyenlieu'] ?? '').toString().trim(),
           material_type: (row['materialtype'] ?? row['material_type'] ?? row['type'] ?? row['loai'] ?? row['loainguyenlieu'] ?? '').toString().trim(),
@@ -1093,6 +1100,14 @@ export class UploadService {
         if (websiteDisplayName) productData.website_display_name = websiteDisplayName;
 
         const existing = await this.productsService.findOneBySku(productSku);
+        const minStock = this.extractMinStock(row);
+        if ([productData.product_type, existing?.product_type].some(type => type?.trim().toUpperCase() === 'COMBO')) {
+          if (minStock != null) {
+            warnings.push({ row: rowIdx, code: productSku, warning: 'Bỏ qua mức tồn tối thiểu của sản phẩm COMBO' });
+          }
+        } else {
+          productData.min_stock = minStock ?? null;
+        }
         if (existing) {
           this.warnIfExistingStockDiffers({
             rowIdx,
@@ -1873,7 +1888,7 @@ export class UploadService {
 
     if (type === 'materials') {
       const showCost = options?.canViewPurchaseCost !== false;
-      headers = ['Code', 'Name', 'Category', 'Type', 'Unit', 'PurchaseUnit', 'ConversionFactor', ...(showCost ? ['CostPerUnit', 'CostPrice'] : []), 'Qty', 'Supplier'];
+      headers = ['Code', 'Name', 'Category', 'Type', 'Unit', 'PurchaseUnit', 'ConversionFactor', ...(showCost ? ['CostPerUnit', 'CostPrice'] : []), 'Qty', 'Supplier', 'MinStock'];
       sampleData = [
         {
           Code: 'VAI_COTTON_TRANG',
@@ -1885,6 +1900,7 @@ export class UploadService {
           ConversionFactor: 100,
           ...(showCost ? { CostPerUnit: 35000, CostPrice: 35000 } : {}),
           Qty: 500,
+          MinStock: 50,
           Supplier: 'Nhà cung cấp Mẫu 01'
         },
         {
@@ -1897,12 +1913,13 @@ export class UploadService {
           ConversionFactor: 50,
           ...(showCost ? { CostPerUnit: 25000, CostPrice: 25000 } : {}),
           Qty: 200,
+          MinStock: 20,
           Supplier: 'Nhà cung cấp Mẫu 02'
         }
       ];
     } else if (type === 'products') {
       const showCost = options?.canViewCost !== false;
-      headers = ['SKU', 'Name', 'Category', 'Type', 'Unit', 'BasePrice', ...(showCost ? ['CostPrice'] : []), 'Qty', 'Color', 'Size', 'Fabric', 'CustomerDescription', 'ProcessingDescription', 'VatDescription', 'Tags', 'ImageUrl'];
+      headers = ['SKU', 'Name', 'Category', 'Type', 'Unit', 'BasePrice', ...(showCost ? ['CostPrice'] : []), 'Qty', 'Color', 'Size', 'Fabric', 'CustomerDescription', 'ProcessingDescription', 'VatDescription', 'Tags', 'ImageUrl', 'MinStock'];
       sampleData = [
         {
           SKU: 'SP_MAU_A_01',
@@ -1913,6 +1930,7 @@ export class UploadService {
           BasePrice: 250000,
           ...(showCost ? { CostPrice: 150000 } : {}),
           Qty: 50,
+          MinStock: 5,
           Color: 'Xanh tiêu chuẩn',
           Size: 'Tiêu chuẩn',
           Fabric: 'Vải Mẫu 01',
@@ -1931,6 +1949,7 @@ export class UploadService {
           BasePrice: 100000,
           ...(showCost ? { CostPrice: 60000 } : {}),
           Qty: 100,
+          MinStock: 0,
           Color: 'Trắng tiêu chuẩn',
           Size: 'Tiêu chuẩn',
           Fabric: 'Vải Mẫu 02',

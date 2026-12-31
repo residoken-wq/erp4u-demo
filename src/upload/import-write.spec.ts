@@ -70,6 +70,73 @@ it('nhập lần lượt tất cả dòng của bảy file mẫu từ danh mục
   }
 }, 30_000);
 
+describe.each([
+  ['materials', 'importMaterials', 'material', 'code', 'Code', 50],
+  ['products', 'importProducts', 'product', 'sku', 'SKU', 5],
+] as const)('%s - mức tồn tối thiểu', (type, method, repoName, field, header, sample) => {
+  it('nhập lại MinStock từ mẫu kể cả khi ẩn giá vốn', async () => {
+    const ctx = setup();
+    const file = await ctx.service.getTemplate(type, { canViewCost: false, canViewPurchaseCost: false });
+    const result = await ctx.service[method](file, false);
+    expect(result.errors).toEqual([]);
+    expect(ctx[repoName].save.mock.calls[0][0].min_stock).toBe(sample);
+  });
+
+  it.each(['MinStock', 'min_stock', 'Tồn tối thiểu', 'Mức tồn tối thiểu', 'Tồn kho tối thiểu'])(
+    'đọc %s độc lập với số lượng tồn', async column => {
+      const ctx = setup();
+      const repo = ctx[repoName];
+      repo.save({ [field]: 'OLD', min_stock: 9, quantity_in_stock: 7 });
+      const result = await ctx.service[method](await sheet([header, column, 'Tồn kho'],
+        ['NEW', '1.234,56'], ['ZERO', 0], ['OLD', 0, 7], ['OLD', '2,25', 7], ['OLD', ' ', 8], ['EMPTY', null, 0]));
+      expect(result.errors).toEqual([]);
+      expect(result.warnings).toEqual([expect.objectContaining({ row: 6, code: 'OLD' })]);
+      expect(repo.lookup('NEW')).toMatchObject({ min_stock: 1234.56, quantity_in_stock: 0 });
+      expect(repo.lookup('ZERO').min_stock).toBe(0);
+      expect(repo.lookup('EMPTY').min_stock).toBeNull();
+      expect(repo.update.mock.calls).toEqual([
+        [1, { [field]: 'OLD', min_stock: 0 }], [1, { [field]: 'OLD', min_stock: 2.25 }], [1, { [field]: 'OLD' }],
+      ]);
+    });
+
+  it('thiếu cột thì giữ mức cũ và tạo mới với NULL', async () => {
+    const ctx = setup();
+    const repo = ctx[repoName];
+    repo.save({ [field]: 'OLD', min_stock: 5 });
+    const result = await ctx.service[method](await sheet([header, 'Qty'], ['OLD', 0], ['NEW', 0]));
+    expect(result.errors).toEqual([]);
+    expect(repo.update).toHaveBeenCalledWith(1, { [field]: 'OLD' });
+    expect(repo.lookup('NEW').min_stock).toBeNull();
+  });
+
+  it('bỏ toàn bộ dòng sai và tiếp tục nhập đúng số dòng Excel', async () => {
+    const ctx = setup();
+    const repo = ctx[repoName];
+    repo.save({ [field]: 'OLD' });
+    repo.save.mockClear();
+    const result = await ctx.service[method](await sheet([header, 'MinStock', 'Name'],
+      ['A', 1], ['OLD', -1, 'Demo'], ['B', 'abc'], ['C', 1.234], ['D', '0,123'], ['E', 2]));
+    expect(result.errors.map(e => e.row)).toEqual([3, 4, 5, 6]);
+    expect(result.count).toBe(2);
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(repo.save.mock.calls.map(([data]) => data[field])).toEqual(['A', 'E']);
+  });
+});
+
+it('bỏ MinStock cho COMBO theo loại trong tệp hoặc đã lưu, chỉ cảnh báo khi có điền', async () => {
+  const { service, product } = setup();
+  product.save({ sku: 'OLD', product_type: 'COMBO' });
+  product.save({ sku: 'CHANGE', product_type: 'Finished' });
+  const result = await service.importProducts(await sheet(['SKU', 'Type', 'MinStock'],
+    ['NEW', 'COMBO', 0], ['OLD', 'Finished', 2], ['CHANGE', 'COMBO', 3], ['EMPTY', 'COMBO', ' ']));
+  expect(result.errors).toEqual([]);
+  expect(result.warnings.map(w => w.row)).toEqual([2, 3, 4]);
+  expect(product.lookup('NEW')).not.toHaveProperty('min_stock');
+  expect(product.update.mock.calls).toEqual([
+    [1, { sku: 'OLD', product_type: 'Finished' }], [2, { sku: 'CHANGE', product_type: 'COMBO' }],
+  ]);
+});
+
 it('chỉ cập nhật giá NVL được nhập và giữ giá vốn 0', async () => {
   const { service, material } = setup();
   material.save({ code: 'NL' });
