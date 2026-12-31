@@ -518,10 +518,12 @@ const InventoryPage: React.FC = () => {
         opts.setPage(1);
         if (activeTabRef.current === opts.tab) {
             void loadResource(opts.key, true);
-        } else if (resourceStatusRef.current[opts.key].loaded) {
+        } else {
+            // Tab đang ẩn: bỏ lượt tải theo từ khoá cũ, lần mở tab sau tải lại theo từ khoá mới.
+            (opts.key === 'pendingReceipts' ? receiptsGate : deliveriesGate).cancel();
             updateResourceStatus(opts.key, { stale: true });
         }
-    }, [loadResource, updateResourceStatus]);
+    }, [deliveriesGate, loadResource, receiptsGate, updateResourceStatus]);
 
     useEffect(() => {
         if (!receiptsSearchPending) return;
