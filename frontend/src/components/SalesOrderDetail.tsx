@@ -2141,7 +2141,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                                 <span>Danh sách sản phẩm</span>
                                 <Tag color="blue">{orderItems.length} mặt hàng</Tag>
                             </div>
-                            {!lockedQuote && <Space>
+                            {!lockedQuote && <Space wrap={composer && isMobile} style={composer && isMobile ? { maxWidth: '100%' } : undefined}>
                                 <Button
                                     type="default"
                                     icon={<CopyOutlined style={{ color: '#0958d9' }} />}

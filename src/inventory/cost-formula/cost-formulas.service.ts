@@ -8,7 +8,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
 import { Category } from '../../categories/category.entity';
 import { AccountingPeriodService } from '../../finance/accounting-periods.service';
 import { SystemService } from '../../system/system.service';
@@ -440,13 +440,18 @@ export class CostFormulasService {
       const defRepo = manager.getRepository(CostFormulaDefinition);
       const verRepo = manager.getRepository(CostFormulaVersion);
 
-      const definition = await defRepo.findOne({
-        where: { id: formulaId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!definition) {
+      const scope = await defRepo.findOne({ where: { id: formulaId } });
+      if (!scope) {
         throw new NotFoundException(`Công thức giá vốn #${formulaId} không tồn tại.`);
       }
+      // Khoá cả công thức chưa hoạt động để các lần kích hoạt cùng nhóm tuần tự.
+      const group = await defRepo.find({
+        where: { target_scope: scope.target_scope, category_id: scope.category_id ?? IsNull() },
+        order: { id: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const definition = group.find(d => d.id === formulaId);
+      if (!definition) throw new ConflictException('Nhóm công thức vừa thay đổi. Vui lòng thử lại.');
 
       const periodDate = toVietnamDateOnly(effectiveDate);
       await this.accountingPeriodService.assertPeriodOpenForDate(
@@ -507,6 +512,12 @@ export class CostFormulasService {
       target.expression_text = expressionText;
       const activatedVersion = await verRepo.save(target);
 
+      for (const other of group) {
+        if (other.id !== formulaId && other.is_active) {
+          other.is_active = false;
+          await defRepo.save(other);
+        }
+      }
       definition.current_version_id = activatedVersion.id;
       definition.is_active = true;
       const savedDefinition = await defRepo.save(definition);
