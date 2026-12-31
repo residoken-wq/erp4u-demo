@@ -116,7 +116,7 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
             render: (t: any) => <b style={{ color: '#1d39c4' }}>{t}</b>
         },
         {
-            title: 'Khách Hàng', dataIndex: 'customer_name', ellipsis: true,
+            title: 'Khách Hàng', dataIndex: 'customer_name', ellipsis: true, width: isMobile ? 180 : undefined,
             render: (t: any, r: any) => <span style={{ fontWeight: 500 }}>{t || r.customer?.name}</span>
         },
         {
@@ -395,7 +395,7 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
                 columns={pendingColumns}
                 rowKey="id"
                 expandable={{ expandedRowRender }}
-                scroll={{ x: isMobile ? 800 : undefined }}
+                scroll={{ x: isMobile ? 960 : undefined }}
                 size="middle"
                 rowClassName={(record: any) => record.can_fulfill_stock ? 'row-ready-ship' : ''}
                 footer={() => (
