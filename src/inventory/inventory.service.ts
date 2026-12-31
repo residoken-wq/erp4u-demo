@@ -165,6 +165,42 @@ function limitedIssues<T>(rows: T[]) {
   };
 }
 
+const PENDING_RECEIPT_RELATIONS = [
+  'items',
+  'items.material',
+  'items.product',
+  'items.po_item',
+  'items.po_item.purchase_order',
+  'items.po_item.purchase_order.pfo',
+  'items.po_item.purchase_order.pfo.sales_order',
+  'items.po_item.purchase_order.pfo.sales_order.customer',
+  'purchase_order',
+  'purchase_order.supplier',
+  'purchase_order.items',
+  'purchase_order.items.material',
+  'purchase_order.items.product',
+  'purchase_order.child_pos',
+  'purchase_order.child_pos.items',
+  'purchase_order.child_pos.pfo',
+  'purchase_order.child_pos.pfo.sales_order',
+  'purchase_order.child_pos.pfo.sales_order.customer',
+  'purchase_order.pfo',
+  'purchase_order.pfo.sales_order',
+  'purchase_order.pfo.sales_order.customer',
+];
+
+const PENDING_DELIVERY_RELATIONS = ['sales_order', 'sales_order.customer', 'items'];
+
+function escapeSqlLike(value: string): string {
+  return value.replace(/[\\%_]/g, ch => `\\${ch}`);
+}
+
+export interface PendingPageQuery {
+  page: number;
+  limit: number;
+  q?: string;
+}
+
 export interface PurchaseReceiptDraftInput {
   items: {
     po_item_id?: number;
@@ -1815,34 +1851,90 @@ export class InventoryService {
     return receipt;
   }
 
-  async getPendingReceipts() {
-    return this.receiptRepo.find({
-      where: this.pendingReceiptWhere(),
-      relations: [
-        'items',
-        'items.material',
-        'items.product',
-        'items.po_item',
-        'items.po_item.purchase_order',
-        'items.po_item.purchase_order.pfo',
-        'items.po_item.purchase_order.pfo.sales_order',
-        'items.po_item.purchase_order.pfo.sales_order.customer',
-        'purchase_order',
-        'purchase_order.supplier',
-        'purchase_order.items',
-        'purchase_order.items.material',
-        'purchase_order.items.product',
-        'purchase_order.child_pos',
-        'purchase_order.child_pos.items',
-        'purchase_order.child_pos.pfo',
-        'purchase_order.child_pos.pfo.sales_order',
-        'purchase_order.child_pos.pfo.sales_order.customer',
-        'purchase_order.pfo',
-        'purchase_order.pfo.sales_order',
-        'purchase_order.pfo.sales_order.customer'
-      ],
-      order: { created_at: 'DESC' }
+  async getPendingReceipts(paging?: PendingPageQuery) {
+    const pendingWhere = this.pendingReceiptWhere();
+    if (!paging) {
+      return this.receiptRepo.find({
+        where: pendingWhere,
+        relations: PENDING_RECEIPT_RELATIONS,
+        order: { created_at: 'DESC' }
+      });
+    }
+
+    const base = this.receiptRepo
+      .createQueryBuilder('receipt')
+      .where('receipt.status = :pendingStatus', { pendingStatus: pendingWhere.status });
+
+    const q = paging.q ?? '';
+    if (q.trim()) {
+      const like = `%${escapeSqlLike(q.trim())}%`;
+      base
+        .leftJoin('receipt.purchase_order', 'po')
+        .leftJoin('po.supplier', 'supplier')
+        .leftJoin('po.pfo', 'pfo')
+        .leftJoin('pfo.sales_order', 'so')
+        .leftJoin('so.customer', 'customer');
+
+      // Chỉ lọc trên các cột không mã hoá (không đụng email/phone/tax_code/legal_name).
+      const childPoExists = base.subQuery()
+        .select('1')
+        .from(PurchaseOrder, 'cpo')
+        .leftJoin('cpo.pfo', 'cpfo')
+        .leftJoin('cpfo.sales_order', 'cso')
+        .leftJoin('cso.customer', 'ccust')
+        .where('cpo.parent_po_id = po.id')
+        .andWhere(
+          "(LOWER(cpo.po_code) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(cso.order_code) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(cso.customer_name) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(ccust.name) LIKE LOWER(:pq) ESCAPE '\\')",
+        )
+        .getQuery();
+
+      const itemPoExists = base.subQuery()
+        .select('1')
+        .from(GoodsReceiptItem, 'gri')
+        .innerJoin('gri.po_item', 'gpoi')
+        .innerJoin('gpoi.purchase_order', 'gpo')
+        .leftJoin('gpo.supplier', 'gsup')
+        .leftJoin('gpo.pfo', 'gpfo')
+        .leftJoin('gpfo.sales_order', 'gso')
+        .leftJoin('gso.customer', 'gcust')
+        .where('gri.receipt_id = receipt.id')
+        .andWhere(
+          "(LOWER(gpo.po_code) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(gsup.name) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(gso.order_code) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(gso.customer_name) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(gcust.name) LIKE LOWER(:pq) ESCAPE '\\')",
+        )
+        .getQuery();
+
+      base.andWhere(
+        `(LOWER(receipt.code) LIKE LOWER(:pq) ESCAPE '\\'
+          OR LOWER(po.po_code) LIKE LOWER(:pq) ESCAPE '\\'
+          OR LOWER(supplier.name) LIKE LOWER(:pq) ESCAPE '\\'
+          OR LOWER(so.order_code) LIKE LOWER(:pq) ESCAPE '\\'
+          OR LOWER(so.customer_name) LIKE LOWER(:pq) ESCAPE '\\'
+          OR LOWER(customer.name) LIKE LOWER(:pq) ESCAPE '\\'
+          OR EXISTS ${childPoExists}
+          OR EXISTS ${itemPoExists})`,
+        { pq: like },
+      );
+    }
+
+    const total = await base.clone().getCount();
+    const idRows = await base
+      .clone()
+      .select('receipt.id', 'id')
+      .orderBy('receipt.created_at', 'DESC')
+      .addOrderBy('receipt.id', 'DESC')
+      .offset((paging.page - 1) * paging.limit)
+      .limit(paging.limit)
+      .getRawMany<{ id: number | string }>();
+
+    const ids = idRows.map(r => Number(r.id));
+    if (!ids.length) return { items: [], total };
+
+    const items = await this.receiptRepo.find({
+      where: { ...pendingWhere, id: In(ids) },
+      relations: PENDING_RECEIPT_RELATIONS,
+      order: { created_at: 'DESC', id: 'DESC' },
     });
+    return { items, total };
   }
 
   async deleteDraftReceipt(id: number, manager?: EntityManager) {
@@ -3243,12 +3335,52 @@ export class InventoryService {
 
   // --- SALES DELIVERY CONFIRMATION FLOW ---
 
-  async getPendingDeliveries() {
-    return this.deliveryRepo.find({
-      where: this.pendingDeliveryWhere(),
-      relations: ['sales_order', 'sales_order.customer', 'items'],
-      order: { created_at: 'DESC' }
+  async getPendingDeliveries(paging?: PendingPageQuery) {
+    const pendingWhere = this.pendingDeliveryWhere();
+    if (!paging) {
+      return this.deliveryRepo.find({
+        where: pendingWhere,
+        relations: PENDING_DELIVERY_RELATIONS,
+        order: { created_at: 'DESC' }
+      });
+    }
+
+    const base = this.deliveryRepo
+      .createQueryBuilder('delivery')
+      .where('delivery.status = :pendingStatus', { pendingStatus: pendingWhere.status });
+
+    const q = paging.q ?? '';
+    if (q.trim()) {
+      const like = `%${escapeSqlLike(q.trim())}%`;
+      // Chỉ lọc trên các cột không mã hoá (không đụng email/phone/tax_code/legal_name).
+      base
+        .leftJoin('delivery.sales_order', 'so')
+        .leftJoin('so.customer', 'customer')
+        .andWhere(
+          "(LOWER(delivery.code) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(so.order_code) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(so.customer_name) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(customer.name) LIKE LOWER(:pq) ESCAPE '\\')",
+          { pq: like },
+        );
+    }
+
+    const total = await base.clone().getCount();
+    const idRows = await base
+      .clone()
+      .select('delivery.id', 'id')
+      .orderBy('delivery.created_at', 'DESC')
+      .addOrderBy('delivery.id', 'DESC')
+      .offset((paging.page - 1) * paging.limit)
+      .limit(paging.limit)
+      .getRawMany<{ id: number | string }>();
+
+    const ids = idRows.map(r => Number(r.id));
+    if (!ids.length) return { items: [], total };
+
+    const items = await this.deliveryRepo.find({
+      where: { ...pendingWhere, id: In(ids) },
+      relations: PENDING_DELIVERY_RELATIONS,
+      order: { created_at: 'DESC', id: 'DESC' },
     });
+    return { items, total };
   }
 
   async getCompletedDeliveries(limited = false) {

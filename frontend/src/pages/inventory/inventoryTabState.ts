@@ -178,3 +178,35 @@ export function getResourceErrorMessage(statusMap: ResourceStatusMap, keys: Reso
     }
     return null;
 }
+
+export const PENDING_PAGE_SIZE = 20;
+
+export interface PendingPageQuery {
+    page: number;
+    limit: number;
+    q: string;
+}
+
+export function pendingPageParams(query: PendingPageQuery): Record<string, string> {
+    const params: Record<string, string> = {
+        page: String(query.page),
+        limit: String(query.limit),
+    };
+    const q = query.q.trim();
+    if (q) params.q = q;
+    return params;
+}
+
+export function readPendingPageResponse(data: unknown): { items: any[]; total: number } {
+    if (Array.isArray(data)) {
+        return { items: data, total: data.length };
+    }
+    if (data && typeof data === 'object') {
+        const obj = data as { items?: unknown; total?: unknown };
+        const items = Array.isArray(obj.items) ? obj.items : [];
+        const rawTotal = Number(obj.total);
+        const total = Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : items.length;
+        return { items, total };
+    }
+    return { items: [], total: 0 };
+}

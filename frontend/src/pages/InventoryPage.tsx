@@ -47,8 +47,10 @@ import {
     BadgeErrorMap,
     BadgeCountMap,
     BadgeKey,
+    PENDING_PAGE_SIZE,
     PanelFlagMap,
     PanelSignalMap,
+    PendingPageQuery,
     ResourceKey,
     ResourceStatus,
     ResourceStatusMap,
@@ -63,8 +65,11 @@ import {
     getTabRequiredResources,
     isPanelTab,
     parseCountResponse,
+    pendingPageParams,
+    readPendingPageResponse,
     shouldFetchResource,
 } from './inventory/inventoryTabState';
+import { CUSTOMER_SEARCH_DEBOUNCE_MS, createLatestGate, pageToRetreatTo } from '../utils/customerPaging';
 
 
 const { Option } = Select;
@@ -118,6 +123,21 @@ const InventoryPage: React.FC = () => {
     const [history, setHistory] = useState<any[]>([]);
     const [pendingReceipts, setPendingReceipts] = useState<any[]>([]);
     const [pendingDeliveries, setPendingDeliveries] = useState<any[]>([]); // <--- New State: Pending Export Requests
+    const [receiptsPage, setReceiptsPage] = useState(1);
+    const [receiptsLimit, setReceiptsLimit] = useState(PENDING_PAGE_SIZE);
+    const [receiptsTotal, setReceiptsTotal] = useState(0);
+    const [receiptsSearch, setReceiptsSearch] = useState('');
+    const [receiptsSearchPending, setReceiptsSearchPending] = useState(false);
+    const receiptsQueryRef = useRef<PendingPageQuery>({ page: 1, limit: PENDING_PAGE_SIZE, q: '' });
+    const receiptsGate = useRef(createLatestGate()).current;
+
+    const [deliveriesPage, setDeliveriesPage] = useState(1);
+    const [deliveriesLimit, setDeliveriesLimit] = useState(PENDING_PAGE_SIZE);
+    const [deliveriesTotal, setDeliveriesTotal] = useState(0);
+    const [deliveriesSearch, setDeliveriesSearch] = useState('');
+    const [deliveriesSearchPending, setDeliveriesSearchPending] = useState(false);
+    const deliveriesQueryRef = useRef<PendingPageQuery>({ page: 1, limit: PENDING_PAGE_SIZE, q: '' });
+    const deliveriesGate = useRef(createLatestGate()).current;
     const [completedDeliveries, setCompletedDeliveries] = useState<IssueList>({ items: [] });
     const [shippingCarriers, setShippingCarriers] = useState<any[]>([]); // <--- Shipping Carriers
     const [goodsIssues, setGoodsIssues] = useState<IssueList>({ items: [] });
@@ -272,6 +292,58 @@ const InventoryPage: React.FC = () => {
         await Promise.all(keys.map(k => loadBadge(k)));
     }, [loadBadge]);
 
+    const loadPendingTabPage = useCallback(async (opts: {
+        url: '/inventory/goods-receipt/pending' | '/inventory/deliveries/pending';
+        key: 'pendingReceipts' | 'pendingDeliveries';
+        badgeKey: 'RECEIPTS' | 'EXPORT_REQUESTS';
+        reqSeq: number;
+        gate: ReturnType<typeof createLatestGate>;
+        queryRef: React.MutableRefObject<PendingPageQuery>;
+        setItems: (items: any[]) => void;
+        setTotal: (total: number) => void;
+        setPage: (page: number) => void;
+    }): Promise<boolean> => {
+        const fetchOnce = async (query: PendingPageQuery) => {
+            const turn = opts.gate.begin();
+            const isCurrent = () => turn.isCurrent() && opts.reqSeq === seqRef.current[opts.key];
+            const res = await api.get(opts.url, {
+                params: pendingPageParams(query),
+                signal: turn.signal,
+            });
+            if (!isCurrent()) return null;
+            return readPendingPageResponse(res.data);
+        };
+
+        const initial = await fetchOnce(opts.queryRef.current);
+        if (!initial) return false;
+
+        let finalItems = initial.items;
+        let finalTotal = initial.total;
+        const back = pageToRetreatTo(
+            opts.queryRef.current.page,
+            initial.total,
+            initial.items.length,
+            opts.queryRef.current.limit,
+        );
+        if (back !== null) {
+            opts.queryRef.current = { ...opts.queryRef.current, page: back };
+            opts.setPage(back);
+            const retreated = await fetchOnce(opts.queryRef.current);
+            if (!retreated) return false;
+            finalItems = retreated.items;
+            finalTotal = retreated.total;
+        }
+
+        opts.setItems(finalItems);
+        opts.setTotal(finalTotal);
+        if (opts.queryRef.current.q.trim()) {
+            void loadBadge(opts.badgeKey);
+        } else {
+            updateBadgeCount(opts.badgeKey, finalTotal);
+        }
+        return true;
+    }, [loadBadge, updateBadgeCount]);
+
     const loadResource = useCallback((key: ResourceKey, force = false): Promise<void> => {
         const current = resourceStatusRef.current[key];
         if (!force && current.loading && !current.stale && inFlightRef.current[key]) {
@@ -321,22 +393,35 @@ const InventoryPage: React.FC = () => {
                     return;
                 }
 
+                let applied = true;
                 if (key === 'history') {
                     const { data } = await api.get('/inventory/history');
                     if (reqSeq !== seqRef.current.history) return;
                     setHistory(Array.isArray(data) ? data : []);
                 } else if (key === 'pendingReceipts') {
-                    const { data } = await api.get('/inventory/goods-receipt/pending');
-                    if (reqSeq !== seqRef.current.pendingReceipts) return;
-                    const rows = Array.isArray(data) ? data : [];
-                    setPendingReceipts(rows);
-                    updateBadgeCount('RECEIPTS', rows.length);
+                    applied = await loadPendingTabPage({
+                        url: '/inventory/goods-receipt/pending',
+                        key: 'pendingReceipts',
+                        badgeKey: 'RECEIPTS',
+                        reqSeq,
+                        gate: receiptsGate,
+                        queryRef: receiptsQueryRef,
+                        setItems: setPendingReceipts,
+                        setTotal: setReceiptsTotal,
+                        setPage: setReceiptsPage,
+                    });
                 } else if (key === 'pendingDeliveries') {
-                    const { data } = await api.get('/inventory/deliveries/pending');
-                    if (reqSeq !== seqRef.current.pendingDeliveries) return;
-                    const rows = Array.isArray(data) ? data : [];
-                    setPendingDeliveries(rows);
-                    updateBadgeCount('EXPORT_REQUESTS', rows.length);
+                    applied = await loadPendingTabPage({
+                        url: '/inventory/deliveries/pending',
+                        key: 'pendingDeliveries',
+                        badgeKey: 'EXPORT_REQUESTS',
+                        reqSeq,
+                        gate: deliveriesGate,
+                        queryRef: deliveriesQueryRef,
+                        setItems: setPendingDeliveries,
+                        setTotal: setDeliveriesTotal,
+                        setPage: setDeliveriesPage,
+                    });
                 } else if (key === 'completedDeliveries') {
                     const { data } = await api.get('/inventory/deliveries/completed?limit_mode=1');
                     if (reqSeq !== seqRef.current.completedDeliveries) return;
@@ -381,11 +466,14 @@ const InventoryPage: React.FC = () => {
                     setPlanningLookupError('');
                 }
 
-                if (reqSeq === seqRef.current[key]) {
+                if (applied && reqSeq === seqRef.current[key]) {
                     updateResourceStatus(key, { loaded: true, error: null });
                 }
             } catch (error: any) {
                 if (reqSeq !== seqRef.current[key]) return;
+                if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError' || error?.name === 'AbortError') {
+                    return;
+                }
                 if (key === 'purchaseOrders') {
                     const errMsg = error?.response?.status === 403 ? 'Cần quyền PURCHASE:view để tra cứu PO.' : 'Lỗi tải PO.';
                     setPurchaseOrders([]);
@@ -417,7 +505,107 @@ const InventoryPage: React.FC = () => {
 
         inFlightRef.current[key] = run;
         return run;
-    }, [isProductionEnabled, loadBadge, updateBadgeCount, updateResourceStatus]);
+    }, [deliveriesGate, isProductionEnabled, loadBadge, loadPendingTabPage, receiptsGate, updateBadgeCount, updateResourceStatus]);
+
+    const applyPendingSearch = useCallback((opts: {
+        q: string;
+        tab: 'RECEIPTS' | 'EXPORT_REQUESTS';
+        key: 'pendingReceipts' | 'pendingDeliveries';
+        queryRef: React.MutableRefObject<PendingPageQuery>;
+        setPage: (p: number) => void;
+    }) => {
+        opts.queryRef.current = { ...opts.queryRef.current, page: 1, q: opts.q };
+        opts.setPage(1);
+        if (activeTabRef.current === opts.tab) {
+            void loadResource(opts.key, true);
+        } else if (resourceStatusRef.current[opts.key].loaded) {
+            updateResourceStatus(opts.key, { stale: true });
+        }
+    }, [loadResource, updateResourceStatus]);
+
+    useEffect(() => {
+        if (!receiptsSearchPending) return;
+        const timer = setTimeout(() => {
+            setReceiptsSearchPending(false);
+            applyPendingSearch({
+                q: receiptsSearch,
+                tab: 'RECEIPTS',
+                key: 'pendingReceipts',
+                queryRef: receiptsQueryRef,
+                setPage: setReceiptsPage,
+            });
+        }, CUSTOMER_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [applyPendingSearch, receiptsSearch, receiptsSearchPending]);
+
+    useEffect(() => {
+        if (!deliveriesSearchPending) return;
+        const timer = setTimeout(() => {
+            setDeliveriesSearchPending(false);
+            applyPendingSearch({
+                q: deliveriesSearch,
+                tab: 'EXPORT_REQUESTS',
+                key: 'pendingDeliveries',
+                queryRef: deliveriesQueryRef,
+                setPage: setDeliveriesPage,
+            });
+        }, CUSTOMER_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [applyPendingSearch, deliveriesSearch, deliveriesSearchPending]);
+
+    const changePendingSearch = (target: 'receipts' | 'deliveries', value: string) => {
+        if (target === 'receipts') {
+            receiptsGate.cancel();
+            setReceiptsSearchPending(true);
+            setReceiptsSearch(value);
+        } else {
+            deliveriesGate.cancel();
+            setDeliveriesSearchPending(true);
+            setDeliveriesSearch(value);
+        }
+    };
+
+    const flushPendingSearch = (target: 'receipts' | 'deliveries', value: string) => {
+        if (target === 'receipts') {
+            receiptsGate.cancel();
+            setReceiptsSearch(value);
+            setReceiptsSearchPending(false);
+            applyPendingSearch({
+                q: value,
+                tab: 'RECEIPTS',
+                key: 'pendingReceipts',
+                queryRef: receiptsQueryRef,
+                setPage: setReceiptsPage,
+            });
+        } else {
+            deliveriesGate.cancel();
+            setDeliveriesSearch(value);
+            setDeliveriesSearchPending(false);
+            applyPendingSearch({
+                q: value,
+                tab: 'EXPORT_REQUESTS',
+                key: 'pendingDeliveries',
+                queryRef: deliveriesQueryRef,
+                setPage: setDeliveriesPage,
+            });
+        }
+    };
+
+    const changePendingPage = (target: 'receipts' | 'deliveries', nextPage: number, nextPageSize: number) => {
+        if (target === 'receipts') {
+            const page = nextPageSize !== receiptsQueryRef.current.limit ? 1 : nextPage;
+            receiptsQueryRef.current = { ...receiptsQueryRef.current, page, limit: nextPageSize };
+            setReceiptsPage(page);
+            setReceiptsLimit(nextPageSize);
+            void loadResource('pendingReceipts', true);
+        } else {
+            const page = nextPageSize !== deliveriesQueryRef.current.limit ? 1 : nextPage;
+            deliveriesQueryRef.current = { ...deliveriesQueryRef.current, page, limit: nextPageSize };
+            setDeliveriesPage(page);
+            setDeliveriesLimit(nextPageSize);
+            void loadResource('pendingDeliveries', true);
+        }
+    };
 
     const ensureTabResources = useCallback((tab: string, force = false): Promise<void> => {
         const tasks: Promise<void>[] = [];
@@ -1334,6 +1522,16 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB YÊU CẦU XUẤT KHO (New) */}
                     <Tabs.TabPane tab={<span><ArrowUpOutlined /> Yêu cầu Xuất kho <Badge count={badgeCounts.EXPORT_REQUESTS ?? 0} offset={[5, 0]} /></span>} key="EXPORT_REQUESTS">
+                        <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                            <Input.Search
+                                placeholder="Tìm mã PXK, mã đơn hàng, khách hàng..."
+                                value={deliveriesSearch}
+                                onChange={e => changePendingSearch('deliveries', e.target.value)}
+                                onSearch={val => flushPendingSearch('deliveries', val)}
+                                style={{ width: 320, maxWidth: '100%' }}
+                                allowClear
+                            />
+                        </div>
                         {resourceStatus.pendingDeliveries.error && (
                             <Alert
                                 type="error"
@@ -1349,6 +1547,15 @@ const InventoryPage: React.FC = () => {
                             loading={resourceStatus.pendingDeliveries.loading}
                             rowKey="id"
                             size="small"
+                            pagination={{
+                                current: deliveriesPage,
+                                pageSize: deliveriesLimit,
+                                total: deliveriesTotal,
+                                showSizeChanger: true,
+                                pageSizeOptions: ['10', '20', '50', '100'],
+                                showTotal: (t) => `Tổng ${t} phiếu`,
+                                onChange: (p, ps) => changePendingPage('deliveries', p, ps),
+                            }}
                             expandable={{
                                 expandedRowRender: record => (
                                     <Table
@@ -1652,6 +1859,16 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB PHIẾU NHẬP KHO CHỜ DUYỆT */}
                     <Tabs.TabPane tab={<span><InboxOutlined /> Nhập chờ duyệt <Badge count={badgeCounts.RECEIPTS ?? 0} offset={[5, 0]} /></span>} key="RECEIPTS">
+                        <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                            <Input.Search
+                                placeholder="Tìm mã phiếu, mã PO, mã đơn, khách hàng, NCC..."
+                                value={receiptsSearch}
+                                onChange={e => changePendingSearch('receipts', e.target.value)}
+                                onSearch={val => flushPendingSearch('receipts', val)}
+                                style={{ width: 360, maxWidth: '100%' }}
+                                allowClear
+                            />
+                        </div>
                         {getResourceErrorMessage(resourceStatus, getTabRequiredResources('RECEIPTS', { canViewPurchasing, canViewPlanning, isProductionEnabled })) && (
                             <Alert
                                 type="error"
@@ -1667,6 +1884,15 @@ const InventoryPage: React.FC = () => {
                             loading={resourceStatus.pendingReceipts.loading}
                             rowKey="id"
                             size="small"
+                            pagination={{
+                                current: receiptsPage,
+                                pageSize: receiptsLimit,
+                                total: receiptsTotal,
+                                showSizeChanger: true,
+                                pageSizeOptions: ['10', '20', '50', '100'],
+                                showTotal: (t) => `Tổng ${t} phiếu`,
+                                onChange: (p, ps) => changePendingPage('receipts', p, ps),
+                            }}
                             expandable={{
                                 defaultExpandAllRows: true,
                                 expandedRowRender: record => (

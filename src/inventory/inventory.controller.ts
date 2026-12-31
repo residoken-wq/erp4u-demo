@@ -35,6 +35,38 @@ const GOODS_RECEIPT_COST_OPTIONS = {
   purchaseKeys: ['unit_price', 'subtotal', 'actual_subtotal', 'total_amount', 'paid_amount', 'payable_amount', 'child_payable_amount', 'price', 'cost_per_unit', 'cost_price'],
 };
 
+const PENDING_PAGE_INT_RE = /^\d+$/;
+
+export function parsePendingPageQuery(raw: {
+  page?: string;
+  limit?: string;
+  q?: string;
+}): { page: number; limit: number; q: string } | null {
+  if (raw.page === undefined) return null;
+  const str = (v: unknown, name: string): string => {
+    if (typeof v !== 'string') throw new BadRequestException(`${name} không hợp lệ`);
+    return v;
+  };
+  const pageStr = str(raw.page, 'page');
+  if (!PENDING_PAGE_INT_RE.test(pageStr) || Number(pageStr) < 1 || !Number.isSafeInteger(Number(pageStr))) {
+    throw new BadRequestException('page phải là số nguyên >= 1');
+  }
+  let limit = 20;
+  if (raw.limit !== undefined) {
+    const limStr = str(raw.limit, 'limit');
+    if (!PENDING_PAGE_INT_RE.test(limStr) || Number(limStr) < 1 || Number(limStr) > 100) {
+      throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
+    }
+    limit = Number(limStr);
+  }
+  let q = '';
+  if (raw.q !== undefined) {
+    q = str(raw.q, 'q');
+    if (q.length > 200) throw new BadRequestException('q tối đa 200 ký tự');
+  }
+  return { page: Number(pageStr), limit, q };
+}
+
 @Controller('inventory')
 @RequiresPackage(PackageKey.INVENTORY)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -242,8 +274,15 @@ export class InventoryController {
   @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @Perm('INVENTORY', 'view')
   @Get('goods-receipt/pending')
-  async getPendingGoodsReceipts(@Query('count_only') countOnly?: string) {
+  async getPendingGoodsReceipts(
+    @Query('count_only') countOnly?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('q') q?: string,
+  ) {
     if (countOnly === '1') return this.inventoryService.countPendingReceipts();
+    const paging = parsePendingPageQuery({ page, limit, q });
+    if (paging) return this.inventoryService.getPendingReceipts(paging);
     return this.inventoryService.getPendingReceipts();
   }
   @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
@@ -268,8 +307,16 @@ export class InventoryController {
   // --- EXPORT CONFIRMATION API ---
   @Perm('INVENTORY', 'view')
   @Get('deliveries/pending')
-  async getPendingDeliveries(@Query('count_only') countOnly?: string) {
-    return countOnly === '1' ? this.inventoryService.countPendingDeliveries() : this.inventoryService.getPendingDeliveries();
+  async getPendingDeliveries(
+    @Query('count_only') countOnly?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('q') q?: string,
+  ) {
+    if (countOnly === '1') return this.inventoryService.countPendingDeliveries();
+    const paging = parsePendingPageQuery({ page, limit, q });
+    if (paging) return this.inventoryService.getPendingDeliveries(paging);
+    return this.inventoryService.getPendingDeliveries();
   }
 
   @Perm('INVENTORY', 'view')

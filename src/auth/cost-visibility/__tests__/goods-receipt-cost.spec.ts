@@ -61,4 +61,42 @@ describe('InventoryController goods-receipt cost visibility', () => {
     expect(res.receipt.items[0].po_item.actual_subtotal).toBe(240);
     expect(res.receipt.purchase_order.items[0].actual_subtotal).toBe(240);
   });
+
+  it.each([
+    { label: 'mảng không phân trang', makePayload: () => [receipt()], extract: (r: any) => r[0] },
+    { label: 'đối tượng phân trang { items, total }', makePayload: () => ({ items: [receipt()], total: 1 }), extract: (r: any) => r.items[0] },
+  ])('getPendingGoodsReceipts ($label): ẩn giá vốn/giá mua khi thiếu quyền và giữ nguyên khi có quyền', async ({ makePayload, extract }) => {
+    const runPayload = async (perms: { cost: boolean; purchase: boolean }) => {
+      const handler = InventoryController.prototype.getPendingGoodsReceipts;
+      const interceptor = new CostVisibilityInterceptor(new Reflector(), {
+        canViewCostPrice: async () => perms.cost,
+        canViewPurchaseCost: async () => perms.purchase,
+      } as any);
+      const ctx: any = {
+        getHandler: () => handler,
+        getClass: () => InventoryController,
+        switchToHttp: () => ({ getRequest: () => ({ method: 'GET', user: { id: 1 } }) }),
+      };
+      return lastValueFrom(await interceptor.intercept(ctx, { handle: () => of(makePayload()) } as any));
+    };
+
+    const hidden: any = await runPayload({ cost: false, purchase: false });
+    const hiddenJson = JSON.stringify(hidden);
+    expect(hiddenJson).not.toContain('unit_price');
+    expect(hiddenJson).not.toContain('subtotal');
+    expect(hiddenJson).not.toContain('actual_subtotal');
+    expect(hiddenJson).not.toContain('total_amount');
+    expect(hiddenJson).not.toContain('child_payable_amount');
+    expect(hiddenJson).not.toContain('receipt_cost_snapshot');
+    const hiddenItem = extract(hidden);
+    expect(hiddenItem.items[0].po_item.actual_quantity).toBe(2);
+    expect(hiddenItem.items[0].return_snapshot.vat_rate).toBe(8);
+    if (!Array.isArray(hidden)) expect(hidden.total).toBe(1);
+
+    const allowed: any = await runPayload({ cost: true, purchase: true });
+    const allowedItem = extract(allowed);
+    expect(allowedItem.items[0].return_snapshot.unit_price).toBe(120);
+    expect(allowedItem.purchase_order.items[0].unit_price).toBe(120);
+    expect(allowedItem.items[0].receipt_cost_snapshot).toEqual({ unit_price: 120, shipping_fee: 2 });
+  });
 });
