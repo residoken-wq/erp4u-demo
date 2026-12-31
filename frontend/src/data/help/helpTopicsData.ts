@@ -676,7 +676,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             // TODO(KH-014 screenshot): SAL-006-step-02-vi.png — /orders, nhân viên SALES:view và SALES:create
             {
                 title: '2. Chọn “Khách hàng” và thêm sản phẩm',
-                description: 'Chọn khách đã có trong trường “Khách hàng”. Nhấn “Thêm sản phẩm”. Tại “Chọn SP (Tìm tên hoặc mã SKU)”, chọn sản phẩm rồi kiểm tra số lượng và “Đơn giá”. Danh sách thả xuống hiển thị số lượng tồn kho của từng sản phẩm ở bên phải (hiển thị “Còn” nếu có hàng đang giữ cho đơn khác; chữ đỏ khi tồn ≤ 0; “—” với sản phẩm không quản lý tồn).',
+                description: 'Chọn khách đã có trong trường “Khách hàng”. Nhấn “Thêm sản phẩm”. Tại “Chọn SP (Tìm tên hoặc mã SKU)”, chọn sản phẩm rồi kiểm tra số lượng và “Đơn giá”. Danh sách thả xuống hiển thị số lượng tồn kho của từng sản phẩm ở bên phải (hiển thị “Còn” nếu có hàng đang giữ cho đơn khác; chữ đỏ khi tồn ≤ 0; “—” với sản phẩm không quản lý tồn). Nếu vừa tạo khách hàng mới hoặc danh sách khách tải lỗi, bấm “Tải lại” (hoặc “Thử lại”) ngay cạnh ô “Khách hàng” để cập nhật mà không mất phần đang soạn. Khi danh mục sản phẩm còn trống, bấm “Tạo sản phẩm” rồi bấm “Tải lại” ngay trên biểu mẫu.',
             },
             {
                 title: '3. Chọn “Lưu Thông Tin” và kiểm tra kết quả',
@@ -782,7 +782,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: "2. Thêm sản phẩm",
-                description: "Chọn sản phẩm còn hàng bằng “Thêm” hoặc tìm theo tên/SKU trong “Tìm & Thêm nhanh (Tên/SKU)...” trên điện thoại. Kiểm tra số lượng trong giỏ (trên điện thoại, bấm “Giỏ” ở thanh dưới để mở chi tiết giỏ hàng).",
+                description: "Chọn sản phẩm còn hàng bằng “Thêm” hoặc tìm theo tên/SKU trong “Tìm & Thêm nhanh (Tên/SKU)...” trên điện thoại. Kiểm tra số lượng trong giỏ (trên điện thoại, bấm “Giỏ” ở thanh dưới để mở chi tiết giỏ hàng). Nếu không tải được danh sách sản phẩm, bấm “Thử lại” để tải lại tại chỗ; nếu chưa có sản phẩm, bấm “Tạo sản phẩm” (nếu có quyền) rồi bấm “Tải lại”. Hàng báo “Hết tồn ở Kho Thành Phẩm” thì người có quyền kho bấm “Tồn đầu kỳ” ngay trên thẻ sản phẩm để nhập tồn.",
                 warning: "Khi số lượng vượt tồn kho khả dụng, giảm số lượng hoặc chọn sản phẩm khác.",
             },
             {
@@ -793,7 +793,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: "4. Thanh toán",
-                description: "Nếu có khuyến mãi, chọn trong ô “Khuyến mãi:”; hệ thống kiểm lại điều kiện khi thanh toán. Trong “Phương thức thanh toán”, có thể bấm “Thêm phương thức” để chia “Tiền mặt”, “Chuyển khoản” và “Quẹt thẻ”, chọn quỹ/tài khoản cho từng dòng. Với tiền mặt, nhập “Tiền khách đưa:” để xem “Tiền thừa trả khách:”. Kiểm tra tổng tiền rồi chọn “Thanh Toán”. Khoản “Tiền mặt” và “Quẹt thẻ” được ghi nhận đã thu ngay; riêng “Chuyển khoản” hiện thông báo “Chuyển khoản: chờ kế toán xác nhận” (thay cho “Đã tạo đơn bán tại quầy.”), đơn vẫn hoàn thành và trừ kho ngay nhưng phần chuyển khoản chỉ tính đã thu sau khi kế toán xác nhận trong “Tài chính (Thu/Chi)”. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
+                description: "Nếu có khuyến mãi, chọn trong ô “Khuyến mãi:”; hệ thống kiểm lại điều kiện khi thanh toán. Trong “Phương thức thanh toán”, có thể bấm “Thêm phương thức” để chia “Tiền mặt”, “Chuyển khoản” và “Quẹt thẻ”, chọn quỹ/tài khoản cho từng dòng. Với tiền mặt, nhập “Tiền khách đưa:” để xem “Tiền thừa trả khách:”. Kiểm tra tổng tiền rồi chọn “Thanh Toán”. Khoản “Tiền mặt” và “Quẹt thẻ” được ghi nhận đã thu ngay; riêng “Chuyển khoản” hiện thông báo “Chuyển khoản: chờ kế toán xác nhận” (thay cho “Đã tạo đơn bán tại quầy.”), đơn vẫn hoàn thành và trừ kho ngay nhưng phần chuyển khoản chỉ tính đã thu sau khi kế toán xác nhận trong “Tài chính (Thu/Chi)”. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại. Nếu chưa có quỹ hoặc tài khoản nhận, màn hình hiện lối “Tạo quỹ / tài khoản” (nếu có quyền) và nút “Tải lại” (hoặc “Thử lại” khi tải lỗi); nút “Thanh Toán” tạm khóa cho tới khi có quỹ khả dụng.",
                 warning: "Nếu giá hoặc khuyến mãi vừa thay đổi, hệ thống từ chối thanh toán, cập nhật lại giá trong giỏ và báo tổng tiền mới; kiểm tra lại tổng và tiền thừa rồi thanh toán lại. Khuyến mãi tính theo ngày giờ Việt Nam. Cần mở ca thu ngân trong ngày trước khi thanh toán. Nếu ca của hôm trước chưa đóng, đóng ca đó rồi mở ca mới. Quản trị có thể tắt yêu cầu này trong Cài đặt.",
             },
             {

@@ -135,7 +135,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Gửi kế toán xác nhận',
-                description: 'Bấm “Gửi kế toán xác nhận”. Đơn hiện “Chờ kế toán xác nhận”. Khoản này chưa vào sổ quỹ và chưa giảm nợ. Nếu có cả quyền tạo hoặc sửa đơn và quyền xác nhận thu, bạn có thể chọn tài khoản rồi bấm “Đã nhận tiền, ghi nhận luôn” khi đã kiểm tra tiền vào.',
+                description: 'Bấm “Gửi kế toán xác nhận”. Đơn hiện “Chờ kế toán xác nhận”. Khoản này chưa vào sổ quỹ và chưa giảm nợ. Nếu có cả quyền tạo hoặc sửa đơn và quyền xác nhận thu, bạn có thể chọn tài khoản rồi bấm “Đã nhận tiền, ghi nhận luôn” khi đã kiểm tra tiền vào. Nếu chưa có quỹ hoặc tài khoản khả dụng, ô chọn quỹ hiện lối “Tạo quỹ / tài khoản” (nếu có quyền) và nút “Tải lại” để chọn ngay sau khi tạo; nếu tải danh sách quỹ bị lỗi, bấm “Thử lại”.',
             },
             {
                 title: '3. Kế toán đối chiếu',
