@@ -32,7 +32,7 @@ test('mergePortalOrders appends next page and deduplicates by id while preservin
 });
 
 test('PortalDashboardPage supports Xem thêm đơn hàng with loading lock and error retry', () => {
-    assert.match(portalPageSource, /orders_offset:\s*data\.orders\.length/);
+    assert.match(portalPageSource, /orders_offset:\s*ordersOffsetRef\.current/);
     assert.match(portalPageSource, /mergePortalOrders\(/);
     assert.match(portalPageSource, /Xem thêm đơn hàng/);
     assert.match(portalPageSource, /disabled=\{ordersMoreLoading\}/);
