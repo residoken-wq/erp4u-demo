@@ -108,13 +108,13 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/BP-001-step-04-vi.png',
                 title: '4. Xác nhận xuất hàng',
-                description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, trừ tồn, giải phóng lượng giữ tương ứng theo phân bổ xuất và tự động cập nhật đơn bán sang “Giao một phần” hoặc “Đã giao”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
+                description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho phiếu …?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, trừ tồn, giải phóng lượng giữ tương ứng theo phân bổ xuất và tự động cập nhật đơn bán sang “Giao một phần” hoặc “Đã giao”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
                 warning: 'Phiếu phải ở trạng thái chờ xuất và SO phải còn đủ điều kiện. SO đã hủy hoặc đã hoàn thành bị chặn xác nhận xuất. Phiếu đã xuất kho không xóa hay sửa danh sách/số lượng được (sai thì lập phiếu trả hàng).',
             },
             {
                 image: '/help/screenshots/BP-001-step-05-vi.png',
                 title: '5. Ghi nhận tiền đã thu',
-                description: 'Trên SO, mở tab “Thanh toán” (di động: “TT”), chọn “Thêm thanh toán” (di động: “Thêm TT”) và “Xác nhận đã thu” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.',
+                description: 'Trên SO, mở tab “Thanh toán” (di động: “TT”), chọn “Tạo thanh toán” và “Đã nhận tiền, ghi nhận luôn” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.',
                 warning: 'Khoản nháp chưa được tính là đã thu. Khi duyệt phiếu, hệ thống tự cập nhật trạng thái thanh toán. SO đã hoàn thành còn nợ vẫn lập và duyệt được phiếu thu mới.',
             },
         ],
@@ -425,14 +425,14 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/BP-005-step-02-vi.png',
                 title: '2. Ghi đúng khoản đã nhận vào SO',
-                description: 'Mở SO và đối chiếu “Lịch sử thanh toán” trước khi chọn “Thêm thanh toán”. Nhập số thực nhận và chọn “Xác nhận đã thu”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.',
-                warning: 'Nếu mới lập yêu cầu thu, dùng “Lưu nháp”. Khoản nháp chưa được cộng vào số đã thu.',
+                description: 'Mở SO và đối chiếu “Lịch sử thanh toán & cấn trừ công nợ” trước khi chọn “Tạo thanh toán”. Nhập số thực nhận và chọn “Đã nhận tiền, ghi nhận luôn”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.',
+                warning: 'Nếu mới lập yêu cầu thu, dùng “Gửi kế toán xác nhận”. Khoản nháp chưa được cộng vào số đã thu.',
             },
             {
                 image: '/help/screenshots/BP-005-step-03-vi.webp',
                 title: '3. Kiểm tra số dư sau khi thu',
                 description: 'Mở lại “Dòng tiền” (hoặc kiểm tra phát sinh theo quỹ/tài khoản tại “Sổ quỹ” và “Quỹ & Phân bổ” theo FIN-002) và đối chiếu khoản còn phải thu với lịch sử SO. Thu một phần chuyển trạng thái sang PARTIAL_PAID. Khi thu đủ, đơn chuyển PAID và ra khỏi tập đơn còn phải thu.',
-                warning: 'Với SO có hàng trả, “Còn lại” ở tab “Thanh toán” đã trừ giá trị hàng trả nên có thể lệch với bảng phải thu trong “Dòng tiền”. Đối chiếu theo từng mã SO, kiểm tra giá trị hàng trả và “Lịch sử thanh toán & cấn trừ công nợ” trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
+                warning: 'Với SO có hàng trả, “Còn phải thu” ở tab “Thanh toán” đã trừ giá trị hàng trả nên có thể lệch với bảng phải thu trong “Dòng tiền”. Đối chiếu theo từng mã SO, kiểm tra giá trị hàng trả và “Lịch sử thanh toán & cấn trừ công nợ” trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
             },
         ],
     },

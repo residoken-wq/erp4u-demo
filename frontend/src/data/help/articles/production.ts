@@ -1168,7 +1168,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: '1. Xem giá thành / đơn vị theo SKU trên PFO',
-                description: 'Vào “Lập Kế Hoạch SX” (/planning) → “Kanban Theo Dõi (PFO)” và mở chi tiết PFO (ví dụ PFO-DEMO-01). Khi PFO có lệnh sản xuất đã hoàn tất (COMPLETED), đầu ngăn kéo “Chi Tiết Lệnh SX” hiển thị từng dòng theo SKU dạng: “Giá thành / đơn vị · SKU-DEMO-01 <số tiền> · <nhãn nguồn giá>”. Nếu chưa đủ số liệu chốt đồng nhất cho toàn bộ thành phẩm của SKU trong PFO, giá hiển thị “—” kèm “đã có giá x/y TP” và nhãn nguồn giá tổng hợp.',
+                description: 'Vào “Lập Kế Hoạch SX” (/planning) → “Kanban Theo Dõi (PFO)” và mở chi tiết PFO (ví dụ PFO-DEMO-01). Khi PFO có lệnh sản xuất đã hoàn tất (COMPLETED), đầu ngăn kéo “Chi Tiết Lệnh SX” hiển thị từng dòng theo SKU dạng: “Giá thành / đơn vị · SKU-DEMO-01 … · <nhãn nguồn giá>”. Nếu chưa đủ số liệu chốt đồng nhất cho toàn bộ thành phẩm của SKU trong PFO, giá hiển thị “—” kèm “đã có giá x/y TP” và nhãn nguồn giá tổng hợp.',
                 warning: 'Người dùng thiếu quyền xem giá vốn sẽ không thấy dòng “Giá thành / đơn vị” trên PFO cũng như các số liệu giá vốn trên lệnh sản xuất.',
             },
             {

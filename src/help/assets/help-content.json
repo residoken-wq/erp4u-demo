@@ -172,13 +172,13 @@
         {
           "image": "/help/screenshots/BP-001-step-04-vi.png",
           "title": "4. Xác nhận xuất hàng",
-          "description": "Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, trừ tồn, giải phóng lượng giữ tương ứng theo phân bổ xuất và tự động cập nhật đơn bán sang “Giao một phần” hoặc “Đã giao”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.",
+          "description": "Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho phiếu …?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, trừ tồn, giải phóng lượng giữ tương ứng theo phân bổ xuất và tự động cập nhật đơn bán sang “Giao một phần” hoặc “Đã giao”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.",
           "warning": "Phiếu phải ở trạng thái chờ xuất và SO phải còn đủ điều kiện. SO đã hủy hoặc đã hoàn thành bị chặn xác nhận xuất. Phiếu đã xuất kho không xóa hay sửa danh sách/số lượng được (sai thì lập phiếu trả hàng)."
         },
         {
           "image": "/help/screenshots/BP-001-step-05-vi.png",
           "title": "5. Ghi nhận tiền đã thu",
-          "description": "Trên SO, mở tab “Thanh toán” (di động: “TT”), chọn “Thêm thanh toán” (di động: “Thêm TT”) và “Xác nhận đã thu” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.",
+          "description": "Trên SO, mở tab “Thanh toán” (di động: “TT”), chọn “Tạo thanh toán” và “Đã nhận tiền, ghi nhận luôn” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.",
           "warning": "Khoản nháp chưa được tính là đã thu. Khi duyệt phiếu, hệ thống tự cập nhật trạng thái thanh toán. SO đã hoàn thành còn nợ vẫn lập và duyệt được phiếu thu mới."
         }
       ]
@@ -656,14 +656,14 @@
         {
           "image": "/help/screenshots/BP-005-step-02-vi.png",
           "title": "2. Ghi đúng khoản đã nhận vào SO",
-          "description": "Mở SO và đối chiếu “Lịch sử thanh toán” trước khi chọn “Thêm thanh toán”. Nhập số thực nhận và chọn “Xác nhận đã thu”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.",
-          "warning": "Nếu mới lập yêu cầu thu, dùng “Lưu nháp”. Khoản nháp chưa được cộng vào số đã thu."
+          "description": "Mở SO và đối chiếu “Lịch sử thanh toán & cấn trừ công nợ” trước khi chọn “Tạo thanh toán”. Nhập số thực nhận và chọn “Đã nhận tiền, ghi nhận luôn”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.",
+          "warning": "Nếu mới lập yêu cầu thu, dùng “Gửi kế toán xác nhận”. Khoản nháp chưa được cộng vào số đã thu."
         },
         {
           "image": "/help/screenshots/BP-005-step-03-vi.webp",
           "title": "3. Kiểm tra số dư sau khi thu",
           "description": "Mở lại “Dòng tiền” (hoặc kiểm tra phát sinh theo quỹ/tài khoản tại “Sổ quỹ” và “Quỹ & Phân bổ” theo FIN-002) và đối chiếu khoản còn phải thu với lịch sử SO. Thu một phần chuyển trạng thái sang PARTIAL_PAID. Khi thu đủ, đơn chuyển PAID và ra khỏi tập đơn còn phải thu.",
-          "warning": "Với SO có hàng trả, “Còn lại” ở tab “Thanh toán” đã trừ giá trị hàng trả nên có thể lệch với bảng phải thu trong “Dòng tiền”. Đối chiếu theo từng mã SO, kiểm tra giá trị hàng trả và “Lịch sử thanh toán & cấn trừ công nợ” trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh."
+          "warning": "Với SO có hàng trả, “Còn phải thu” ở tab “Thanh toán” đã trừ giá trị hàng trả nên có thể lệch với bảng phải thu trong “Dòng tiền”. Đối chiếu theo từng mã SO, kiểm tra giá trị hàng trả và “Lịch sử thanh toán & cấn trừ công nợ” trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh."
         }
       ]
     },
@@ -3272,7 +3272,7 @@
       "steps": [
         {
           "title": "1. Khi gặp “Lỗi lưu thanh toán” hoặc không sửa/xóa được giao dịch",
-          "description": "Xem “Lịch sử thanh toán & cấn trừ công nợ” để kiểm tra dữ liệu đã lưu, quyền và trạng thái chứng từ. SO đã hoàn thành còn nợ vẫn có thể lập phiếu mới qua “Thêm thanh toán” và duyệt qua “Xác nhận đã thu”. SO/PO đã hủy chặn sửa, duyệt và xóa giao dịch. Với giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành, chỉ sửa được ghi chú/đính kèm trong trường hợp được hệ thống cho phép. Phiếu thu đã duyệt bị khóa sửa. Nếu sai số liệu, lập bút toán điều chỉnh mới. Phiếu thu đơn bán chỉ ghi một mã đơn; thu cho nhiều đơn thì dùng phân bổ, và tổng các dòng phân bổ (kể cả khi chỉ có một dòng) phải bằng số tiền phiếu. Chọn từ hai đơn trở lên mà chưa có dòng phân bổ thì phiếu không lưu được; mã đơn trong dòng phân bổ phải là đơn có thật. Mỗi dòng không được vượt số còn phải thu của đơn; muốn ghi khoản thu dư thì chọn rõ ghi nhận thu dư trên màn thanh toán."
+          "description": "Xem “Lịch sử thanh toán & cấn trừ công nợ” để kiểm tra dữ liệu đã lưu, quyền và trạng thái chứng từ. SO đã hoàn thành còn nợ vẫn có thể lập phiếu mới qua “Tạo thanh toán” và duyệt qua “Đã nhận tiền, ghi nhận luôn”. SO/PO đã hủy chặn sửa, duyệt và xóa giao dịch. Với giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành, chỉ sửa được ghi chú/đính kèm trong trường hợp được hệ thống cho phép. Phiếu thu đã duyệt bị khóa sửa. Nếu sai số liệu, lập bút toán điều chỉnh mới. Phiếu thu đơn bán chỉ ghi một mã đơn; thu cho nhiều đơn thì dùng phân bổ, và tổng các dòng phân bổ (kể cả khi chỉ có một dòng) phải bằng số tiền phiếu. Chọn từ hai đơn trở lên mà chưa có dòng phân bổ thì phiếu không lưu được; mã đơn trong dòng phân bổ phải là đơn có thật. Mỗi dòng không được vượt số còn phải thu của đơn; muốn ghi khoản thu dư thì chọn rõ ghi nhận thu dư trên màn thanh toán."
         }
       ]
     },
@@ -4168,7 +4168,7 @@
         },
         {
           "title": "2. Đối chiếu đơn giá theo SKU và số lượng",
-          "description": "Chọn “Cấu hình giá” và tìm đúng “Sản phẩm (SKU)”. Ví dụ, với SKU giả TEST-ÁO-01, đối chiếu số lượng trên báo giá với các mức trong “Giá Sỉ (Tham khảo)” và xem “Giá Min” nếu có. Core hiện chưa tự chặn đơn giá theo các mức này. Nếu đơn giá khác mức đã thống nhất, nhờ người có quyền sửa báo giá cập nhật rồi mở lại báo giá để kiểm tra “Đơn giá” và “Thành tiền”."
+          "description": "Chọn “Cấu hình giá” và tìm đúng “Sản phẩm (SKU)”. Ví dụ, với SKU giả TEST-ÁO-01, đối chiếu số lượng trên báo giá với các mức trong “Bảng giá sỉ (đề xuất)” và xem “Giá tối thiểu” nếu có. Core hiện chưa tự chặn đơn giá theo các mức này. Nếu đơn giá khác mức đã thống nhất, nhờ người có quyền sửa báo giá cập nhật rồi mở lại báo giá để kiểm tra “Đơn giá” và “Thành tiền”."
         }
       ]
     },
@@ -8086,7 +8086,7 @@
         {
           "image": "/help/screenshots/INV-013-step-03-vi.png",
           "title": "3. Xác nhận nhập kho và theo dõi phần còn lại",
-          "description": "Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO chuyển “Giao đủ” khi lượng nhập ròng của mỗi dòng đạt đủ số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 100 m và đã xuất trả 5 m thì còn 95 m nhập ròng: PO về “Giao 1 phần” và có thể nhập bù tối đa 5 m. Nếu trả hết hàng đã nhập, PO quay về “Đã đặt hàng”. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác. Khi xác nhận, công nợ nhà cung cấp tăng theo giá trị lượng nhận (không cộng phí vận chuyển nhập trên phiếu nhập kho vào tổng PO và công nợ NCC; phí vận chuyển trên phiếu nhập chỉ dùng để phân bổ vào giá vốn tồn kho); có cộng VAT hay không theo cơ sở VAT đã chốt trên PO lúc tạo PO (lấy từ lựa chọn “Tính tổng PO và công nợ NCC” trong Cài đặt, mặc định sau VAT). Đổi cài đặt sau đó không tính lại PO và phiếu trả NCC đã tạo.",
+          "description": "Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO chuyển “Đã giao đủ” khi lượng nhập ròng của mỗi dòng đạt đủ số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 100 m và đã xuất trả 5 m thì còn 95 m nhập ròng: PO về “Giao 1 phần” và có thể nhập bù tối đa 5 m. Nếu trả hết hàng đã nhập, PO quay về “Đã đặt hàng”. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác. Khi xác nhận, công nợ nhà cung cấp tăng theo giá trị lượng nhận (không cộng phí vận chuyển nhập trên phiếu nhập kho vào tổng PO và công nợ NCC; phí vận chuyển trên phiếu nhập chỉ dùng để phân bổ vào giá vốn tồn kho); có cộng VAT hay không theo cơ sở VAT đã chốt trên PO lúc tạo PO (lấy từ lựa chọn “Tổng PO & Công Nợ Nhà Cung Cấp (Trước / Sau VAT)” trong Cài đặt, mặc định sau VAT). Đổi cài đặt sau đó không tính lại PO và phiếu trả NCC đã tạo.",
           "warning": "Vì sao nút Nhập Kho bị khóa hoặc báo lỗi? Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Riêng phiếu nhập nháp (DRAFT) chưa cộng tồn kho nên vẫn xóa/hủy được kể cả khi PO đã đóng hoặc hủy để dọn phiếu treo."
         }
       ]
@@ -8307,7 +8307,7 @@
         {
           "image": "/help/screenshots/INV-019-step-02-vi.png",
           "title": "2. Xác nhận xuất kho",
-          "description": "Chọn “Xuất Kho” và xác nhận tại “Xác nhận đủ hàng và xuất kho?”. Hệ thống kiểm tra kho xuất đang hoạt động và cho phép xuất thành phẩm. Hệ thống đối chiếu lượng còn phải giao theo phân bổ trên từng dòng đơn. Khi xác nhận thành công, phiếu chuyển sang SHIPPED, tồn kho thành phẩm giảm và hệ thống ghi nhận giá vốn. Lượng giữ đã duyệt giảm theo lượng xuất được phân bổ. Lượng giữ tạm giảm nếu vượt lượng còn phải giao sau lần xuất. Đơn bán tự chuyển sang “Giao một phần” hoặc “Đã giao” theo lượng đã xuất của từng SKU. Kiểm tra phiếu ở “Phiếu Xuất kho”. Nếu phiếu đã xử lý hoặc không còn chờ xuất, tải lại danh sách để kiểm tra.",
+          "description": "Chọn “Xuất Kho” và xác nhận tại “Xác nhận đủ hàng và xuất kho phiếu …?”. Hệ thống kiểm tra kho xuất đang hoạt động và cho phép xuất thành phẩm. Hệ thống đối chiếu lượng còn phải giao theo phân bổ trên từng dòng đơn. Khi xác nhận thành công, phiếu chuyển sang SHIPPED, tồn kho thành phẩm giảm và hệ thống ghi nhận giá vốn. Lượng giữ đã duyệt giảm theo lượng xuất được phân bổ. Lượng giữ tạm giảm nếu vượt lượng còn phải giao sau lần xuất. Đơn bán tự chuyển sang “Giao một phần” hoặc “Đã giao” theo lượng đã xuất của từng SKU. Kiểm tra phiếu ở “Phiếu Xuất kho”. Nếu phiếu đã xử lý hoặc không còn chờ xuất, tải lại danh sách để kiểm tra.",
           "warning": "Vì sao không xóa được phiếu đã xuất kho? Phiếu đã chuyển SHIPPED hoặc COMPLETED đã trừ tồn kho và ghi giá vốn nên hệ thống khóa xóa và khóa sửa dòng hàng/trạng thái; nếu xuất sai cần lập phiếu trả hàng theo quy trình kho."
         }
       ]
@@ -11176,7 +11176,7 @@
       "steps": [
         {
           "title": "1. Xem giá thành / đơn vị theo SKU trên PFO",
-          "description": "Vào “Lập Kế Hoạch SX” (/planning) → “Kanban Theo Dõi (PFO)” và mở chi tiết PFO (ví dụ PFO-DEMO-01). Khi PFO có lệnh sản xuất đã hoàn tất (COMPLETED), đầu ngăn kéo “Chi Tiết Lệnh SX” hiển thị từng dòng theo SKU dạng: “Giá thành / đơn vị · SKU-DEMO-01 <số tiền> · <nhãn nguồn giá>”. Nếu chưa đủ số liệu chốt đồng nhất cho toàn bộ thành phẩm của SKU trong PFO, giá hiển thị “—” kèm “đã có giá x/y TP” và nhãn nguồn giá tổng hợp.",
+          "description": "Vào “Lập Kế Hoạch SX” (/planning) → “Kanban Theo Dõi (PFO)” và mở chi tiết PFO (ví dụ PFO-DEMO-01). Khi PFO có lệnh sản xuất đã hoàn tất (COMPLETED), đầu ngăn kéo “Chi Tiết Lệnh SX” hiển thị từng dòng theo SKU dạng: “Giá thành / đơn vị · SKU-DEMO-01 … · <nhãn nguồn giá>”. Nếu chưa đủ số liệu chốt đồng nhất cho toàn bộ thành phẩm của SKU trong PFO, giá hiển thị “—” kèm “đã có giá x/y TP” và nhãn nguồn giá tổng hợp.",
           "warning": "Người dùng thiếu quyền xem giá vốn sẽ không thấy dòng “Giá thành / đơn vị” trên PFO cũng như các số liệu giá vốn trên lệnh sản xuất."
         },
         {
@@ -12068,7 +12068,7 @@
     },
     {
       "id": "GS-011",
-      "title": "Theo dõi checklist triển khai",
+      "title": "Theo dõi các bước Bắt đầu triển khai",
       "category": "ALL",
       "categoryName": "Bắt đầu",
       "tags": [
@@ -12713,7 +12713,7 @@
         },
         {
           "title": "Bước 2: Truy Cập Tab Thanh Toán & Nhập Thông Tin Đợt Thu",
-          "description": "Mở đơn trong “Đơn Hàng (SO)” (/orders hoặc trang chi tiết đơn /orders/:id), vào tab “Thanh toán” (màn hình nhỏ: “TT”). Nhấn nút “Thêm thanh toán” (màn hình nhỏ: “Thêm TT”) hoặc chọn sửa một đợt thanh toán nháp hiện có. Nhập số tiền thanh toán, chọn loại (“Đặt Cọc”, “Thanh Toán” hoặc “Tất Toán”), nhập ghi chú nội dung đợt thu."
+          "description": "Mở đơn trong “Đơn Hàng (SO)” (/orders hoặc trang chi tiết đơn /orders/:id), vào tab “Thanh toán” (màn hình nhỏ: “TT”). Nhấn nút “Tạo thanh toán” hoặc chọn sửa một đợt thanh toán nháp hiện có. Nhập số tiền thanh toán, chọn loại (“Đặt Cọc”, “Thanh Toán” hoặc “Tất Toán”), nhập ghi chú nội dung đợt thu."
         },
         {
           "title": "Bước 3: In Mẫu 1 = DNTT PDF (Có Dấu Mộc Tròn & Chữ Ký Giám Đốc)",
@@ -12726,7 +12726,7 @@
         },
         {
           "title": "Bước 5: Cấu Hình Thông Tin Doanh Nghiệp & Con Dấu Trong Cài Đặt",
-          "description": "Để thay đổi thông tin xuất hiện trên Giấy Đề Nghị Thanh Toán: \n• Quản trị viên vào menu \"Cài Đặt Hệ Thống\" -> Tab 1: \"Hồ Sơ Doanh Nghiệp & Tài Khoản Ngân Hàng\" để cập nhật Tên công ty, Địa chỉ, Số tài khoản ACB, Chủ tài khoản và Người đại diện pháp luật.\n• Tại Tab 2: \"Mẫu In & Nhận Diện Portal\", có thể tải lên file ảnh Con dấu tròn & Chữ ký doanh nghiệp mới (khuyến nghị file PNG nền trong suốt). Hệ thống sẽ tự động áp dụng con dấu mới nhất vào Mẫu 1 (DNTT PDF)."
+          "description": "Để thay đổi thông tin xuất hiện trên Giấy Đề Nghị Thanh Toán: \n• Quản trị viên vào menu \"Cài đặt hệ thống\" -> mục \"Doanh nghiệp & ngân hàng\" để cập nhật Tên công ty, Địa chỉ, Số tài khoản ACB, Chủ tài khoản và Người đại diện pháp luật.\n• Tại mục \"Mẫu in & nhận diện portal\", có thể tải lên file ảnh Con dấu tròn & Chữ ký doanh nghiệp mới (khuyến nghị file PNG nền trong suốt). Hệ thống sẽ tự động áp dụng con dấu mới nhất vào Mẫu 1 (DNTT PDF)."
         }
       ]
     },
@@ -14958,17 +14958,17 @@
         {
           "image": "/help/screenshots/SAL-013-step-01-vi.png",
           "title": "1. Tạo bảng giá",
-          "description": "Vào “Bán hàng (CRM)” → “Bảng giá (Price List)”. Chọn “Tạo Bảng Giá Mới”. Nhập “Tên Bảng Giá”, chọn “Nhóm nhân viên dùng bảng giá này” (chỉ để phân loại, không ảnh hưởng quyền sửa bảng giá) và “Thời gian hiệu lực” (DD/MM/YYYY). “Mô tả” có thể để trống. Xác nhận để lưu bảng giá."
+          "description": "Vào “Bán hàng (CRM)” → “Bảng giá (Price List)”. Chọn “Tạo bảng giá mới”. Nhập “Tên bảng giá”, chọn “Nhóm nhân viên dùng bảng giá này” (chỉ để phân loại, không ảnh hưởng quyền sửa bảng giá) và “Thời gian hiệu lực” (DD/MM/YYYY). “Mô tả” có thể để trống. Xác nhận để lưu bảng giá."
         },
         {
           "image": "/help/screenshots/SAL-013-step-02-vi.png",
           "title": "2. Thiết lập giá theo SKU",
-          "description": "Chọn “Cấu hình giá” trên bảng vừa tạo. Chọn “Sản phẩm áp dụng”, nhập “Từ SL 100 → Giá (giá gốc)”. Có thể thêm “Từ SL 50 → Giá”, “Từ SL 30 → Giá”, “Giá Min (₫)” hoặc “Margin Min (%)”. Dùng khối “Thử giá” dưới danh sách để chọn sản phẩm, số lượng, ngày và xem bậc giá nào được áp dụng."
+          "description": "Chọn “Cấu hình giá” trên bảng vừa tạo. Chọn “Sản phẩm áp dụng”, nhập “Từ SL 100 → Giá (giá gốc)”. Có thể thêm “Từ SL 50 → Giá”, “Từ SL 30 → Giá”, “Giá tối thiểu (₫)” hoặc “Biên lãi tối thiểu (%)”. Dùng khối “Thử giá” dưới danh sách để chọn sản phẩm, số lượng, ngày và xem bậc giá nào được áp dụng."
         },
         {
           "image": "/help/screenshots/SAL-013-step-03-vi.png",
           "title": "3. Lưu cấu hình",
-          "description": "Chọn “Lưu Cấu Hình”. Kiểm tra quy tắc của SKU trong cùng bảng giá. Nếu thiếu nhóm hoặc SKU trong danh sách, kiểm tra quyền truy cập dữ liệu nguồn. Nút “AI Trợ Giá” trong “Bảng giá” chỉ dùng được khi gói AI đã bật. Rê chuột lên nút mờ để xem lý do."
+          "description": "Chọn “Lưu cấu hình”. Kiểm tra quy tắc của SKU trong cùng bảng giá. Nếu thiếu nhóm hoặc SKU trong danh sách, kiểm tra quyền truy cập dữ liệu nguồn. Nút “AI trợ giá” trong “Bảng giá” chỉ dùng được khi gói AI đã bật. Rê chuột lên nút mờ để xem lý do."
         }
       ]
     },
@@ -15431,12 +15431,12 @@
         {
           "image": "/help/screenshots/SAL-020-step-01-vi.png",
           "title": "1. Mở lịch sử thanh toán",
-          "description": "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Trên tab “Thông tin & Sản phẩm” (màn hình nhỏ: “SP”), có thể nhập phần trăm hoặc số tiền tại “Yêu cầu đặt cọc:” và theo dõi dòng “Đã thu cọc” khi có khoản cọc (nếu không có yêu cầu và không sửa được sẽ hiện “Không yêu cầu đặt cọc”). Để ghi nhận tiền, chọn “Thanh toán” (màn hình nhỏ: “TT”), đối chiếu các chỉ số “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Nháp chờ xác nhận” và “Còn phải thu”, rồi chọn “Thêm thanh toán” hoặc “Thêm TT”."
+          "description": "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Trên tab “Thông tin & Sản phẩm” (màn hình nhỏ: “SP”), có thể nhập phần trăm hoặc số tiền tại “Yêu cầu đặt cọc:” và theo dõi dòng “Đã thu cọc” khi có khoản cọc (nếu không có yêu cầu và không sửa được sẽ hiện “Không yêu cầu đặt cọc”). Để ghi nhận tiền, chọn “Thanh toán” (màn hình nhỏ: “TT”), đối chiếu các chỉ số “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Đang chờ xác nhận” và “Còn phải thu”, rồi chọn “Tạo thanh toán”."
         },
         {
           "image": "/help/screenshots/SAL-020-step-02-vi.png",
           "title": "2. Nhập số tiền và lưu",
-          "description": "Kiểm tra phần tóm tắt Tổng đơn / Đã thu / Còn lại và chênh lệch sau giao dịch ngay trong hộp thoại. Nhập “Số tiền” đã nhận, chọn loại (Đặt Cọc, Thanh Toán hoặc Tất Toán theo mô tả), chọn quỹ nhận rồi chọn “Xác nhận đã thu” (hoặc “Lưu nháp” nếu mới tạo yêu cầu thu tiền chưa ghi sổ).",
+          "description": "Kiểm tra phần tóm tắt Tổng đơn / Đã thu / Còn lại và chênh lệch sau giao dịch ngay trong hộp thoại. Nhập “Số tiền” đã nhận, chọn loại (Đặt Cọc, Thanh Toán hoặc Tất Toán theo mô tả), chọn quỹ nhận rồi chọn “Đã nhận tiền, ghi nhận luôn” (hoặc “Gửi kế toán xác nhận” nếu mới tạo yêu cầu thu tiền chưa ghi sổ).",
           "warning": "Nếu thấy “Nhập số tiền hợp lệ”, nhập số lớn hơn 0. Không thể sửa số tiền, duyệt hoặc xóa giao dịch khi SO đã hủy (CANCELLED); nếu SO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, chỉ sửa được ghi chú/đính kèm — sai số liệu cần lập bút toán điều chỉnh."
         },
         {
@@ -16771,7 +16771,7 @@
         {
           "image": "/help/screenshots/COR-010-step-01-vi.webp",
           "title": "1. Mở biểu mẫu lead",
-          "description": "Mở “Leads & Báo giá”, chọn tab “Leads” rồi bấm “Tạo Lead Mới” hoặc “Tạo” trên di động. Ô “Leads” đếm hồ sơ còn thuộc loại lead. Ô “Chuyển đổi” tính cả lead đã chuyển thành khách. Trong số lead tạo trong kỳ, tỷ lệ này cho biết bao nhiêu phần trăm có ít nhất một đơn cùng mã khách hàng trong kỳ. Mỗi lead chỉ tính một lần, bỏ qua báo giá và đơn hủy. Không có lead thì hiện N/A. Bấm “+ Thêm KH Mới” ở cuối biểu mẫu để hiện hai trường nhập khách mới."
+          "description": "Mở “Leads & Báo giá”, chọn tab “Leads” rồi bấm “Tạo lead mới” hoặc “Tạo” trên di động. Ô “Leads” đếm hồ sơ còn thuộc loại lead. Ô “Chuyển đổi” tính cả lead đã chuyển thành khách. Trong số lead tạo trong kỳ, tỷ lệ này cho biết bao nhiêu phần trăm có ít nhất một đơn cùng mã khách hàng trong kỳ. Mỗi lead chỉ tính một lần, bỏ qua báo giá và đơn hủy. Không có lead thì hiện N/A. Bấm “+ Thêm KH Mới” ở cuối biểu mẫu để hiện hai trường nhập khách mới."
         },
         {
           "title": "2. Nhập thông tin lead",
@@ -17011,11 +17011,11 @@
         {
           "image": "/help/screenshots/COR-014-step-01-vi.webp",
           "title": "1. Mở thanh toán của đơn bán",
-          "description": "Mở đơn có khách hàng Test 01, chọn tab “Thanh toán” hoặc “TT” trên di động và bấm “Thêm thanh toán” hoặc “Thêm TT” trên di động."
+          "description": "Mở đơn có khách hàng Test 01, chọn tab “Thanh toán” hoặc “TT” trên di động và bấm “Tạo thanh toán”."
         },
         {
           "title": "2. Xử lý tiền thu dư",
-          "description": "Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Xác nhận đã thu”."
+          "description": "Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Đã nhận tiền, ghi nhận luôn”."
         },
         {
           "title": "3. Kiểm tra kết quả",
@@ -18449,7 +18449,7 @@
         },
         {
           "title": "3. Kiểm tra tổng",
-          "description": "So “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Nháp chờ xác nhận” và “Còn phải thu”. “Đã thu (đã ghi sổ)” tính khoản thu trực tiếp và phần thu phân bổ đã hoàn tất, cộng cấn trừ Credit và trừ đảo bù. Dòng “Nháp — chưa ghi sổ” chưa được cộng."
+          "description": "So “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Đang chờ xác nhận” và “Còn phải thu”. “Đã thu (đã ghi sổ)” tính khoản thu trực tiếp và phần thu phân bổ đã hoàn tất, cộng cấn trừ Credit và trừ đảo bù. Dòng “Nháp — chưa ghi sổ” chưa được cộng."
         }
       ]
     },
@@ -18625,12 +18625,12 @@
         {
           "image": "/help/screenshots/FIN-011-step-02-vi.webp",
           "title": "2. Chọn Hoàn tiền mặt",
-          "description": "Bấm “Thêm thanh toán” hoặc “Thêm TT”. Với “Còn lại” là 1.000.000 ₫, nhập “Số tiền” 1.100.000 ₫. Khi form hiện “Số tiền dư”, chọn “Hoàn tiền mặt”."
+          "description": "Bấm “Tạo thanh toán”. Với “Còn lại” là 1.000.000 ₫, nhập “Số tiền” 1.100.000 ₫. Khi form hiện “Số tiền dư”, chọn “Hoàn tiền mặt”."
         },
         {
           "image": "/help/screenshots/FIN-011-step-03-vi.webp",
           "title": "3. Lưu khoản thu mới",
-          "description": "Bấm “Xác nhận đã thu”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.",
+          "description": "Bấm “Đã nhận tiền, ghi nhận luôn”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.",
           "warning": "Nếu hiện “Lỗi lưu thanh toán”, kiểm tra khoản thu và phiếu chi với người có FINANCE:view trước khi thử lại. Phiếu thu được gửi trước phiếu chi. Nếu SO đã hủy không thể sửa/xóa giao dịch; nếu SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm."
         }
       ]
@@ -18712,7 +18712,7 @@
         {
           "image": "/help/screenshots/FIN-015-step-03-vi.webp",
           "title": "3. Đánh dấu hạch toán",
-          "description": "Với dòng có nút “Hạch toán”, mở “Hạch Toán Giao Dịch”. Kiểm tra “Xác nhận Hạch toán vào BCTC”, điền “Số Hóa Đơn VAT / Chứng Từ” bắt buộc (ví dụ TEST-CT-01), có thể thêm “Ghi chú hạch toán”. Bấm “Lưu Hạch Toán”. Khi thấy “Đã hạch toán”, kiểm tra báo cáo ở kỳ có ngày giao dịch."
+          "description": "Với dòng có nút “Hạch toán”, mở “Hạch Toán Giao Dịch”, điền “Số Hóa Đơn VAT / Chứng Từ” bắt buộc (ví dụ TEST-CT-01), có thể thêm “Ghi chú hạch toán”. Bấm “Lưu Hạch Toán”. Khi thấy “Đã hạch toán”, kiểm tra báo cáo ở kỳ có ngày giao dịch."
         }
       ]
     },
@@ -18809,7 +18809,7 @@
         {
           "image": "/help/screenshots/FIN-016-step-02-vi.webp",
           "title": "2. Xóa khoản thu nháp thử nghiệm",
-          "description": "Tại dòng “Nháp — chưa ghi sổ”, chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa đợt thanh toán nháp này?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.",
+          "description": "Tại dòng “Chờ kế toán xác nhận” (hoặc “Nháp — chưa ghi sổ”), chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa phiếu thu nháp … với số tiền …?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.",
           "warning": "Kiểm tra mã SO và giao dịch trước khi xóa. Chỉ xóa phiếu thu nháp của SO còn cho phép xóa. Giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành hoặc đã hủy bị khóa xóa. Nếu sai số liệu trên chứng từ đã hoàn thành hoặc giao dịch đã hạch toán, lập bút toán điều chỉnh mới."
         },
         {
@@ -19197,11 +19197,11 @@
         {
           "image": "/help/screenshots/FIN-010-step-01-vi.webp",
           "title": "Tạo Credit từ khoản thu dư",
-          "description": "Mở SO của Khách hàng Test 01 và vào tab “Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Xác nhận đã thu”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư."
+          "description": "Mở SO của Khách hàng Test 01 và vào tab “Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Đã nhận tiền, ghi nhận luôn”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư."
         },
         {
           "title": "Nhắc Credit khi mở đơn bán mới",
-          "description": "Khi tạo đơn bán mới (không áp dụng cho báo giá hoặc đơn nội bộ) và chọn Khách hàng Test 01 đang có số dư Credit dương: nhân viên Kinh doanh (có quyền SALES:view) thấy thông báo “Khách còn Credit <số tiền> đ. Báo Kế toán nếu khách muốn dùng cho đơn này.”; người có quyền FINANCE:create thấy số dư kèm nút “Dùng Credit cho đơn này” (có thể bấm lại “Đã chọn dùng Credit (Bấm để huỷ)” nếu đổi ý). Sau khi lưu đơn mới, hệ thống tự chuyển sang tab Thanh toán và mở sẵn hộp thoại cấn trừ để Kế toán nhập số tiền và xác nhận."
+          "description": "Khi tạo đơn bán mới (không áp dụng cho báo giá hoặc đơn nội bộ) và chọn Khách hàng Test 01 đang có số dư Credit dương: nhân viên Kinh doanh (có quyền SALES:view) thấy thông báo “Khách còn Credit … đ. Báo Kế toán nếu khách muốn dùng cho đơn này.”; người có quyền FINANCE:create thấy số dư kèm nút “Dùng Credit cho đơn này” (có thể bấm lại “Đã chọn dùng Credit (Bấm để huỷ)” nếu đổi ý). Sau khi lưu đơn mới, hệ thống tự chuyển sang tab Thanh toán và mở sẵn hộp thoại cấn trừ để Kế toán nhập số tiền và xác nhận."
         },
         {
           "image": "/help/screenshots/FIN-010-step-02-vi.webp",

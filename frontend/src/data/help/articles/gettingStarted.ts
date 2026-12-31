@@ -533,7 +533,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     },
     {
         id: "GS-011",
-        title: "Theo dõi checklist triển khai",
+        title: "Theo dõi các bước Bắt đầu triển khai",
         category: "ALL",
         categoryName: "Bắt đầu",
         tags: ["checklist","triển khai","tồn đầu kỳ","SMTP"],

@@ -212,7 +212,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Kiểm tra tổng',
-                description: 'So “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Nháp chờ xác nhận” và “Còn phải thu”. “Đã thu (đã ghi sổ)” tính khoản thu trực tiếp và phần thu phân bổ đã hoàn tất, cộng cấn trừ Credit và trừ đảo bù. Dòng “Nháp — chưa ghi sổ” chưa được cộng.',
+                description: 'So “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Đang chờ xác nhận” và “Còn phải thu”. “Đã thu (đã ghi sổ)” tính khoản thu trực tiếp và phần thu phân bổ đã hoàn tất, cộng cấn trừ Credit và trừ đảo bù. Dòng “Nháp — chưa ghi sổ” chưa được cộng.',
             },
         ],
     },
@@ -335,12 +335,12 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-011-step-02-vi.webp',
                 title: '2. Chọn Hoàn tiền mặt',
-                description: 'Bấm “Thêm thanh toán” hoặc “Thêm TT”. Với “Còn lại” là 1.000.000 ₫, nhập “Số tiền” 1.100.000 ₫. Khi form hiện “Số tiền dư”, chọn “Hoàn tiền mặt”.',
+                description: 'Bấm “Tạo thanh toán”. Với “Còn lại” là 1.000.000 ₫, nhập “Số tiền” 1.100.000 ₫. Khi form hiện “Số tiền dư”, chọn “Hoàn tiền mặt”.',
             },
             {
                 image: '/help/screenshots/FIN-011-step-03-vi.webp',
                 title: '3. Lưu khoản thu mới',
-                description: 'Bấm “Xác nhận đã thu”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.',
+                description: 'Bấm “Đã nhận tiền, ghi nhận luôn”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.',
                 warning: 'Nếu hiện “Lỗi lưu thanh toán”, kiểm tra khoản thu và phiếu chi với người có FINANCE:view trước khi thử lại. Phiếu thu được gửi trước phiếu chi. Nếu SO đã hủy không thể sửa/xóa giao dịch; nếu SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm.',
             },
         ],
@@ -397,7 +397,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-015-step-03-vi.webp',
                 title: '3. Đánh dấu hạch toán',
-                description: 'Với dòng có nút “Hạch toán”, mở “Hạch Toán Giao Dịch”. Kiểm tra “Xác nhận Hạch toán vào BCTC”, điền “Số Hóa Đơn VAT / Chứng Từ” bắt buộc (ví dụ TEST-CT-01), có thể thêm “Ghi chú hạch toán”. Bấm “Lưu Hạch Toán”. Khi thấy “Đã hạch toán”, kiểm tra báo cáo ở kỳ có ngày giao dịch.',
+                description: 'Với dòng có nút “Hạch toán”, mở “Hạch Toán Giao Dịch”, điền “Số Hóa Đơn VAT / Chứng Từ” bắt buộc (ví dụ TEST-CT-01), có thể thêm “Ghi chú hạch toán”. Bấm “Lưu Hạch Toán”. Khi thấy “Đã hạch toán”, kiểm tra báo cáo ở kỳ có ngày giao dịch.',
             },
         ],
     },
@@ -467,7 +467,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-016-step-02-vi.webp',
                 title: '2. Xóa khoản thu nháp thử nghiệm',
-                description: 'Tại dòng “Nháp — chưa ghi sổ”, chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa đợt thanh toán nháp này?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.',
+                description: 'Tại dòng “Chờ kế toán xác nhận” (hoặc “Nháp — chưa ghi sổ”), chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa phiếu thu nháp … với số tiền …?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.',
                 warning: 'Kiểm tra mã SO và giao dịch trước khi xóa. Chỉ xóa phiếu thu nháp của SO còn cho phép xóa. Giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành hoặc đã hủy bị khóa xóa. Nếu sai số liệu trên chứng từ đã hoàn thành hoặc giao dịch đã hạch toán, lập bút toán điều chỉnh mới.',
             },
             {
@@ -736,11 +736,11 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-010-step-01-vi.webp',
                 title: "Tạo Credit từ khoản thu dư",
-                description: "Mở SO của Khách hàng Test 01 và vào tab “Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Xác nhận đã thu”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư.",
+                description: "Mở SO của Khách hàng Test 01 và vào tab “Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Đã nhận tiền, ghi nhận luôn”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư.",
             },
             {
                 title: "Nhắc Credit khi mở đơn bán mới",
-                description: "Khi tạo đơn bán mới (không áp dụng cho báo giá hoặc đơn nội bộ) và chọn Khách hàng Test 01 đang có số dư Credit dương: nhân viên Kinh doanh (có quyền SALES:view) thấy thông báo “Khách còn Credit <số tiền> đ. Báo Kế toán nếu khách muốn dùng cho đơn này.”; người có quyền FINANCE:create thấy số dư kèm nút “Dùng Credit cho đơn này” (có thể bấm lại “Đã chọn dùng Credit (Bấm để huỷ)” nếu đổi ý). Sau khi lưu đơn mới, hệ thống tự chuyển sang tab Thanh toán và mở sẵn hộp thoại cấn trừ để Kế toán nhập số tiền và xác nhận.",
+                description: "Khi tạo đơn bán mới (không áp dụng cho báo giá hoặc đơn nội bộ) và chọn Khách hàng Test 01 đang có số dư Credit dương: nhân viên Kinh doanh (có quyền SALES:view) thấy thông báo “Khách còn Credit … đ. Báo Kế toán nếu khách muốn dùng cho đơn này.”; người có quyền FINANCE:create thấy số dư kèm nút “Dùng Credit cho đơn này” (có thể bấm lại “Đã chọn dùng Credit (Bấm để huỷ)” nếu đổi ý). Sau khi lưu đơn mới, hệ thống tự chuyển sang tab Thanh toán và mở sẵn hộp thoại cấn trừ để Kế toán nhập số tiền và xác nhận.",
             },
             {
                 image: '/help/screenshots/FIN-010-step-02-vi.webp',

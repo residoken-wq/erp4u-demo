@@ -766,17 +766,17 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-013-step-01-vi.png',
                 title: "1. Tạo bảng giá",
-                description: "Vào “Bán hàng (CRM)” → “Bảng giá (Price List)”. Chọn “Tạo Bảng Giá Mới”. Nhập “Tên Bảng Giá”, chọn “Nhóm nhân viên dùng bảng giá này” (chỉ để phân loại, không ảnh hưởng quyền sửa bảng giá) và “Thời gian hiệu lực” (DD/MM/YYYY). “Mô tả” có thể để trống. Xác nhận để lưu bảng giá.",
+                description: "Vào “Bán hàng (CRM)” → “Bảng giá (Price List)”. Chọn “Tạo bảng giá mới”. Nhập “Tên bảng giá”, chọn “Nhóm nhân viên dùng bảng giá này” (chỉ để phân loại, không ảnh hưởng quyền sửa bảng giá) và “Thời gian hiệu lực” (DD/MM/YYYY). “Mô tả” có thể để trống. Xác nhận để lưu bảng giá.",
             },
             {
                 image: '/help/screenshots/SAL-013-step-02-vi.png',
                 title: "2. Thiết lập giá theo SKU",
-                description: "Chọn “Cấu hình giá” trên bảng vừa tạo. Chọn “Sản phẩm áp dụng”, nhập “Từ SL 100 → Giá (giá gốc)”. Có thể thêm “Từ SL 50 → Giá”, “Từ SL 30 → Giá”, “Giá Min (₫)” hoặc “Margin Min (%)”. Dùng khối “Thử giá” dưới danh sách để chọn sản phẩm, số lượng, ngày và xem bậc giá nào được áp dụng.",
+                description: "Chọn “Cấu hình giá” trên bảng vừa tạo. Chọn “Sản phẩm áp dụng”, nhập “Từ SL 100 → Giá (giá gốc)”. Có thể thêm “Từ SL 50 → Giá”, “Từ SL 30 → Giá”, “Giá tối thiểu (₫)” hoặc “Biên lãi tối thiểu (%)”. Dùng khối “Thử giá” dưới danh sách để chọn sản phẩm, số lượng, ngày và xem bậc giá nào được áp dụng.",
             },
             {
                 image: '/help/screenshots/SAL-013-step-03-vi.png',
                 title: "3. Lưu cấu hình",
-                description: "Chọn “Lưu Cấu Hình”. Kiểm tra quy tắc của SKU trong cùng bảng giá. Nếu thiếu nhóm hoặc SKU trong danh sách, kiểm tra quyền truy cập dữ liệu nguồn. Nút “AI Trợ Giá” trong “Bảng giá” chỉ dùng được khi gói AI đã bật. Rê chuột lên nút mờ để xem lý do.",
+                description: "Chọn “Lưu cấu hình”. Kiểm tra quy tắc của SKU trong cùng bảng giá. Nếu thiếu nhóm hoặc SKU trong danh sách, kiểm tra quyền truy cập dữ liệu nguồn. Nút “AI trợ giá” trong “Bảng giá” chỉ dùng được khi gói AI đã bật. Rê chuột lên nút mờ để xem lý do.",
             },
         ],
     },
@@ -1133,12 +1133,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-020-step-01-vi.png',
                 title: "1. Mở lịch sử thanh toán",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Trên tab “Thông tin & Sản phẩm” (màn hình nhỏ: “SP”), có thể nhập phần trăm hoặc số tiền tại “Yêu cầu đặt cọc:” và theo dõi dòng “Đã thu cọc” khi có khoản cọc (nếu không có yêu cầu và không sửa được sẽ hiện “Không yêu cầu đặt cọc”). Để ghi nhận tiền, chọn “Thanh toán” (màn hình nhỏ: “TT”), đối chiếu các chỉ số “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Nháp chờ xác nhận” và “Còn phải thu”, rồi chọn “Thêm thanh toán” hoặc “Thêm TT”.",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Trên tab “Thông tin & Sản phẩm” (màn hình nhỏ: “SP”), có thể nhập phần trăm hoặc số tiền tại “Yêu cầu đặt cọc:” và theo dõi dòng “Đã thu cọc” khi có khoản cọc (nếu không có yêu cầu và không sửa được sẽ hiện “Không yêu cầu đặt cọc”). Để ghi nhận tiền, chọn “Thanh toán” (màn hình nhỏ: “TT”), đối chiếu các chỉ số “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Đang chờ xác nhận” và “Còn phải thu”, rồi chọn “Tạo thanh toán”.",
             },
             {
                 image: '/help/screenshots/SAL-020-step-02-vi.png',
                 title: "2. Nhập số tiền và lưu",
-                description: "Kiểm tra phần tóm tắt Tổng đơn / Đã thu / Còn lại và chênh lệch sau giao dịch ngay trong hộp thoại. Nhập “Số tiền” đã nhận, chọn loại (Đặt Cọc, Thanh Toán hoặc Tất Toán theo mô tả), chọn quỹ nhận rồi chọn “Xác nhận đã thu” (hoặc “Lưu nháp” nếu mới tạo yêu cầu thu tiền chưa ghi sổ).",
+                description: "Kiểm tra phần tóm tắt Tổng đơn / Đã thu / Còn lại và chênh lệch sau giao dịch ngay trong hộp thoại. Nhập “Số tiền” đã nhận, chọn loại (Đặt Cọc, Thanh Toán hoặc Tất Toán theo mô tả), chọn quỹ nhận rồi chọn “Đã nhận tiền, ghi nhận luôn” (hoặc “Gửi kế toán xác nhận” nếu mới tạo yêu cầu thu tiền chưa ghi sổ).",
                 warning: "Nếu thấy “Nhập số tiền hợp lệ”, nhập số lớn hơn 0. Không thể sửa số tiền, duyệt hoặc xóa giao dịch khi SO đã hủy (CANCELLED); nếu SO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, chỉ sửa được ghi chú/đính kèm — sai số liệu cần lập bút toán điều chỉnh.",
             },
             {
