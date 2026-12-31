@@ -3,14 +3,13 @@ import { Alert, Card, Row, Col, Statistic, Table, Tag, Progress, Spin, Divider, 
 import {
     DashboardOutlined, CheckCircleOutlined, ClockCircleOutlined,
     WarningOutlined, TruckOutlined, ExperimentOutlined, ShopOutlined,
-    RiseOutlined, FallOutlined,
-    SyncOutlined, CalculatorOutlined, FileOutlined,
 } from '@ant-design/icons';
 import api from '../utils/api';
-import dayjs from 'dayjs';
 import usePermission from '../hooks/usePermission';
 import { classifyProductionListError } from '../utils/productionOrderHelpers';
 import { classifyListError } from '../utils/fetchFallback';
+import { planDaysLate, summarizePlans, summarizePurchases } from '../utils/productionFigures';
+import { formatVnDate } from '../utils/dateUtils';
 
 interface AssignmentSummary {
     active_count: number;
@@ -52,6 +51,20 @@ const normalizeAssignmentSummary = (data: any): AssignmentSummary => {
         };
     }
     return EMPTY_ASSIGNMENT_SUMMARY;
+};
+
+const PLAN_STATUS: Record<string, { label: string; color: string }> = {
+    DRAFT: { label: 'Khởi tạo', color: 'default' },
+    PENDING_APPROVAL: { label: 'Chờ duyệt', color: 'default' },
+    WAITING_VENDOR: { label: 'Chờ giao gia công', color: 'orange' },
+    MATERIAL_PREP: { label: 'Chuẩn bị NPL', color: 'blue' },
+    IN_PRODUCTION: { label: 'Đang sản xuất', color: 'cyan' },
+    QC: { label: 'Đang QC', color: 'geekblue' },
+    READY_TO_SHIP: { label: 'Sẵn sàng giao', color: 'purple' },
+    RECEIVING: { label: 'Đang nhận', color: 'purple' },
+    RECONCILIATION: { label: 'Đối soát', color: 'purple' },
+    CLOSED: { label: 'Hoàn thành', color: 'green' },
+    COMPLETED: { label: 'Hoàn thành', color: 'green' },
 };
 
 const ProductionDashboardPage: React.FC = () => {
@@ -99,26 +112,11 @@ const ProductionDashboardPage: React.FC = () => {
     if (loading) return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />;
 
     // --- COMPUTE METRICS ---
-    const activePlans = plans.filter(p => ['CALCULATED', 'IN_PRODUCTION'].includes(p.status));
-    const completedPlans = plans.filter(p => p.status === 'COMPLETED');
-    const overduePlans = activePlans.filter(p => p.end_date && dayjs(p.end_date).isBefore(dayjs()));
+    const planSummary = summarizePlans(plans);
+    const purchaseSummary = summarizePurchases(pos);
+    // Kế hoạch quá hạn đứng đầu, kể cả khi còn chờ xưởng, để số trên thẻ đối chiếu được với bảng.
+    const listedPlans = [...new Set([...planSummary.overdue, ...planSummary.running, ...planSummary.finished])].slice(0, 20);
 
-    const outsourcingPOs = pos.filter(p => p.type === 'OUTSOURCING');
-    const materialPOs = pos.filter(p => p.type === 'MATERIAL');
-    const deliveredPOs = pos.filter(p => ['DELIVERED', 'COMPLETED'].includes(p.status));
-    const pendingPOs = pos.filter(p => ['DRAFT', 'SENT', 'CONFIRMED', 'ORDERED'].includes(p.status));
-    const overduePOs = pendingPOs.filter(p => p.expected_delivery_date && dayjs(p.expected_delivery_date).isBefore(dayjs()));
-
-    // On-time delivery rate
-    const totalDelivered = deliveredPOs.length;
-    // Simple heuristic: if delivered and no explicit late flag, count as on-time
-    const onTimeRate = totalDelivered > 0 ? Math.round((totalDelivered / (totalDelivered + overduePOs.length)) * 100) : 0;
-
-    // Cost aggregation
-    const totalPOAmount = pos.reduce((s, p) => s + Number(p.total_amount || 0), 0);
-    const totalPaid = pos.reduce((s, p) => s + Number(p.paid_amount || 0), 0);
-    const totalOutsourcingCost = outsourcingPOs.reduce((s, p) => s + Number(p.total_amount || 0), 0);
-    const totalMaterialCost = materialPOs.reduce((s, p) => s + Number(p.total_amount || 0), 0);
     const formatPoAmount = (value: string | number) =>
         poUnavailableMessage ? '—' : Number(value).toLocaleString() + ' ₫';
 
@@ -144,27 +142,26 @@ const ProductionDashboardPage: React.FC = () => {
             <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
                 <Col xs={12} sm={6}>
                     <Card size="small" style={{ borderTop: '3px solid #272F72' }}>
-                        <Statistic title="Kế hoạch đang SX" value={activePlans.length} prefix={<ClockCircleOutlined />} valueStyle={{ color: '#272F72' }} />
+                        <Statistic title="Kế hoạch đang SX" value={planSummary.running.length} prefix={<ClockCircleOutlined />} valueStyle={{ color: '#272F72' }} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card size="small" style={{ borderTop: '3px solid #52c41a' }}>
-                        <Statistic title="KH Hoàn thành" value={completedPlans.length} prefix={<CheckCircleOutlined />} valueStyle={{ color: '#52c41a' }} />
+                        <Statistic title="KH Hoàn thành" value={planSummary.finished.length} prefix={<CheckCircleOutlined />} valueStyle={{ color: '#52c41a' }} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card size="small" style={{ borderTop: '3px solid #ff4d4f' }}>
-                        <Statistic title="KH Quá hạn" value={overduePlans.length} prefix={<WarningOutlined />} valueStyle={{ color: overduePlans.length > 0 ? '#ff4d4f' : '#999' }} />
+                        <Statistic title="KH Quá hạn" value={planSummary.overdue.length} prefix={<WarningOutlined />} valueStyle={{ color: planSummary.overdue.length > 0 ? '#ff4d4f' : '#999' }} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card size="small" style={{ borderTop: '3px solid #13c2c2' }}>
                         <Statistic
-                            title="Tỷ lệ giao đúng hạn"
-                            value={poUnavailableMessage ? '—' : onTimeRate}
-                            suffix={poUnavailableMessage ? undefined : '%'}
-                            prefix={poUnavailableMessage ? undefined : (onTimeRate >= 80 ? <RiseOutlined /> : <FallOutlined />)}
-                            valueStyle={poUnavailableMessage ? undefined : { color: onTimeRate >= 80 ? '#52c41a' : onTimeRate >= 60 ? '#fa8c16' : '#ff4d4f' }}
+                            title="Đơn mua quá hạn giao"
+                            value={poUnavailableMessage ? '—' : purchaseSummary.overdue.length}
+                            prefix={poUnavailableMessage ? undefined : <TruckOutlined />}
+                            valueStyle={poUnavailableMessage ? undefined : { color: purchaseSummary.overdue.length > 0 ? '#ff4d4f' : '#999' }}
                         />
                     </Card>
                 </Col>
@@ -174,22 +171,22 @@ const ProductionDashboardPage: React.FC = () => {
             <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
                 <Col xs={12} sm={6}>
                     <Card size="small">
-                        <Statistic title="Tổng giá trị PO" value={totalPOAmount} formatter={formatPoAmount} />
+                        <Statistic title="Tổng giá trị PO" value={purchaseSummary.total} formatter={formatPoAmount} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card size="small">
-                        <Statistic title="Chi phí NPL" value={totalMaterialCost} formatter={formatPoAmount} valueStyle={{ color: '#722ed1' }} />
+                        <Statistic title="Chi phí NPL" value={purchaseSummary.material} formatter={formatPoAmount} valueStyle={{ color: '#722ed1' }} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card size="small">
-                        <Statistic title="Chi phí Gia công" value={totalOutsourcingCost} formatter={formatPoAmount} valueStyle={{ color: '#eb2f96' }} />
+                        <Statistic title="Chi phí Gia công" value={purchaseSummary.outsourcing} formatter={formatPoAmount} valueStyle={{ color: '#eb2f96' }} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card size="small">
-                        <Statistic title="Đã thanh toán" value={totalPaid} formatter={formatPoAmount} valueStyle={{ color: '#52c41a' }} />
+                        <Statistic title="Đã thanh toán" value={purchaseSummary.paid} formatter={formatPoAmount} valueStyle={{ color: '#52c41a' }} />
                     </Card>
                 </Col>
             </Row>
@@ -202,24 +199,24 @@ const ProductionDashboardPage: React.FC = () => {
                 {
                     key: 'plans', label: 'Kế hoạch SX', children: (
                         <Table
-                            dataSource={activePlans.concat(completedPlans).slice(0, 20)}
+                            dataSource={listedPlans}
                             rowKey="id"
                             size="small"
                             pagination={false}
                             columns={[
-                                { title: 'Mã KH', dataIndex: 'code', width: 120, render: (t: any) => <b>{t}</b> },
-                                { title: 'Tên đợt', dataIndex: 'name', ellipsis: true },
-                                { title: 'Thời gian', width: 160, render: (r: any) => <small>{dayjs(r.start_date).format('DD/MM')} → {dayjs(r.end_date).format('DD/MM/YY')}</small> },
+                                { title: 'Mã KH', dataIndex: 'code', width: 170, render: (t: any) => <b>{t}</b> },
+                                { title: 'Đơn hàng', ellipsis: true, render: (r: any) => r.sales_order?.order_code || '-' },
+                                { title: 'Thời gian', width: 190, render: (r: any) => <small>{formatVnDate(r.planned_start_date)} → {formatVnDate(r.committed_finish_date)}</small> },
                                 {
                                     title: 'Trạng thái', dataIndex: 'status', width: 120, align: 'center' as const,
-                                    render: (s: string) => <Tag color={s === 'COMPLETED' ? 'green' : s === 'IN_PRODUCTION' ? 'blue' : s === 'CALCULATED' ? 'cyan' : 'default'} icon={s === 'COMPLETED' ? <CheckCircleOutlined /> : s === 'IN_PRODUCTION' ? <SyncOutlined /> : s === 'CALCULATED' ? <CalculatorOutlined /> : <FileOutlined />}>{s === 'COMPLETED' ? 'Xong' : s === 'IN_PRODUCTION' ? 'Đang SX' : s === 'CALCULATED' ? 'Đã tính' : 'Mới'}</Tag>
+                                    render: (s: string) => <Tag color={PLAN_STATUS[s]?.color}>{PLAN_STATUS[s]?.label ?? s}</Tag>
                                 },
                                 {
                                     title: 'Quá hạn', width: 80, align: 'center' as const,
                                     render: (r: any) => {
-                                        if (!r.end_date) return '-';
-                                        const days = dayjs().diff(dayjs(r.end_date), 'day');
-                                        return days > 0 ? <Tag color="red">{days}d</Tag> : <Tag color="green">OK</Tag>;
+                                        if (!r.committed_finish_date) return '-';
+                                        const days = planDaysLate(r);
+                                        return days > 0 ? <Tag color="red">{days} ngày</Tag> : <Tag color="green">Không</Tag>;
                                     }
                                 }
                             ]}

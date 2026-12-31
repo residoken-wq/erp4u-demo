@@ -1,10 +1,9 @@
 import React from 'react';
-import { Card, Row, Col, Statistic, Progress } from 'antd';
+import { Card, Row, Col, Statistic } from 'antd';
 import { 
     AlertOutlined, 
     FileDoneOutlined, 
     AppstoreAddOutlined, 
-    SafetyCertificateOutlined,
     ClockCircleOutlined
 } from '@ant-design/icons';
 import useMobile from '../../hooks/useMobile';
@@ -34,7 +33,7 @@ const ControlTowerKPI: React.FC<ControlTowerKPIProps> = ({ stats }) => {
                     >
                         <Statistic 
                             title={<span style={{ fontSize: 13, color: '#d46b08', fontWeight: 600 }}>Cảnh báo (Chờ Quyết Định)</span>} 
-                            value={stats?.alerts ?? 3} 
+                            value={stats?.alerts ?? '—'} 
                             prefix={<AlertOutlined />} 
                             valueStyle={{ color: '#cf1322', fontSize: 24, fontWeight: 700 }} 
                         />
@@ -55,7 +54,7 @@ const ControlTowerKPI: React.FC<ControlTowerKPIProps> = ({ stats }) => {
                     >
                         <Statistic 
                             title={<span style={{ fontSize: 13, color: '#096dd9', fontWeight: 600 }}>PFO Đang Chạy</span>} 
-                            value={stats?.activePfos ?? 12} 
+                            value={stats?.activePfos ?? '—'} 
                             prefix={<AppstoreAddOutlined />} 
                             valueStyle={{ color: '#096dd9', fontSize: 24, fontWeight: 700 }} 
                         />
@@ -75,9 +74,9 @@ const ControlTowerKPI: React.FC<ControlTowerKPIProps> = ({ stats }) => {
                         }}
                     >
                         <Statistic 
-                            title={<span style={{ fontSize: 13, color: '#389e0d', fontWeight: 600 }}>Lô hàng Pass QC (Tuần)</span>} 
-                            value={stats?.qcPassed ?? 45} 
-                            prefix={<SafetyCertificateOutlined />} 
+                            title={<span style={{ fontSize: 13, color: '#389e0d', fontWeight: 600 }}>PFO Hoàn Thành</span>} 
+                            value={stats?.finishedPfos ?? '—'} 
+                            prefix={<FileDoneOutlined />} 
                             valueStyle={{ color: '#389e0d', fontSize: 24, fontWeight: 700 }} 
                         />
                     </Card>
@@ -95,13 +94,12 @@ const ControlTowerKPI: React.FC<ControlTowerKPIProps> = ({ stats }) => {
                             transition: 'all 0.3s ease'
                         }}
                     >
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            <span style={{ fontSize: 13, color: '#595959', fontWeight: 600, marginBottom: 8 }}>OTIF (Giao hàng đúng hạn)</span>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <Progress type="circle" percent={stats?.otif ?? 92} size={40} strokeColor="#52c41a" />
-                                <span style={{ fontSize: 16, fontWeight: 700, color: '#52c41a' }}>Mục tiêu: 95%</span>
-                            </div>
-                        </div>
+                        <Statistic
+                            title={<span style={{ fontSize: 13, color: '#595959', fontWeight: 600 }}>PFO Quá Hạn</span>}
+                            value={stats?.overduePfos ?? '—'}
+                            prefix={<ClockCircleOutlined />}
+                            valueStyle={{ color: stats?.overduePfos > 0 ? '#cf1322' : '#595959', fontSize: 24, fontWeight: 700 }}
+                        />
                     </Card>
                 </Col>
             </Row>

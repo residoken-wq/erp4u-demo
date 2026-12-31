@@ -504,7 +504,11 @@ export class PlanningService {
         if (opts.lite && opts.projection === 'dashboard') {
             return this.planRepo.find({
                 order: { id: 'DESC' },
-                select: { id: true, code: true, name: true, start_date: true, end_date: true, status: true },
+                relations: ['sales_order'],
+                select: {
+                    id: true, code: true, status: true, planned_start_date: true, committed_finish_date: true,
+                    sales_order: { id: true, order_code: true },
+                },
             });
         }
         if (opts.lite) {

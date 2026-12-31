@@ -8,6 +8,7 @@ import { classifyProductionListError } from '../utils/productionOrderHelpers';
 
 // Components
 import ControlTowerKPI from '../components/planning/ControlTowerKPI';
+import { summarizePlans } from '../utils/productionFigures';
 import PfoKanbanBoard from '../components/planning/PfoKanbanBoard';
 import MaterialMatrix from '../components/planning/MaterialMatrix';
 import PfoProcessRouting from '../components/planning/PfoProcessRouting';
@@ -89,12 +90,12 @@ const PlanningPage: React.FC = () => {
             setProductionOrdersLockedMessage(resProdOrders.lockedMessage);
             setProducts(Array.isArray(resProducts.data) ? resProducts.data : []);
             
-            // Calculate real stats
+            const summary = summarizePlans(loadedPfos);
             setStats({
-                alerts: loadedPfos.filter(p => p.status === 'WAITING_VENDOR' || !p.vendor_id).length,
-                activePfos: loadedPfos.filter(p => ['MATERIAL_PREP', 'IN_PRODUCTION', 'RECEIVING'].includes(p.status)).length,
-                qcPassed: loadedPfos.filter(p => p.status === 'CLOSED' || p.status === 'COMPLETED').length,
-                otif: 95
+                alerts: summary.needDecision.length,
+                activePfos: summary.running.length,
+                finishedPfos: summary.finished.length,
+                overduePfos: summary.overdue.length,
             });
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setProdStatusRefreshKey((prev) => prev + 1);
