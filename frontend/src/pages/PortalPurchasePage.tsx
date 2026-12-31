@@ -209,7 +209,7 @@ const PortalPurchasePage: React.FC = () => {
             render: (r: any) => (
                 <div>
                     {r.note && <div>{r.note}</div>}
-                    {r.internal_note && <div style={{ color: '#cf1322', fontStyle: 'italic', fontSize: 11 }}>NB: {r.internal_note}</div>}
+                    {r.internal_note && <div style={{ color: '#cf1322', fontStyle: 'italic', fontSize: 11 }}>Ghi chú sản xuất: {r.internal_note}</div>}
                 </div>
             )
         }

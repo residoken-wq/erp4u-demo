@@ -1973,7 +1973,7 @@ const PurchasingPage: React.FC = () => {
                                                 <Input.TextArea
                                                     disabled={pooledDetail}
                                                     autoSize={{ minRows: 1, maxRows: 3 }}
-                                                    placeholder="Ghi chú nội bộ (NB)..."
+                                                    placeholder="Ghi chú gửi xưởng (NCC xem được trên cổng)..."
                                                     value={r.internal_note}
                                                     style={{ color: '#cf1322', fontSize: 12 }}
                                                     onChange={(e) => {
