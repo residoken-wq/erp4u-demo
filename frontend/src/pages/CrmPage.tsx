@@ -1,6 +1,7 @@
 import { vnCalendarDay, formatVnDate } from '../utils/dateUtils';
 import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
-import { isQuoteRow, quoteLabels, quoteViews } from '../utils/quoteViews';
+import { quoteLabels, quoteViews } from '../utils/quoteViews';
+import { parseCrmSalesResponse } from '../utils/crmSales';
 import type { MenuProps } from 'antd';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import { leadConversion } from '../utils/salesKpiDefinitions';
@@ -269,7 +270,7 @@ const CrmPage: React.FC = () => {
         try {
             const [resCust, resSales, resUsers] = await Promise.all([
                 api.get('/customers?lite=1'),
-                api.get('/sales?lite=1').catch(() => ({ data: null })),
+                api.get('/sales?view=crm').catch(() => ({ data: null })),
                 api.get('/lookups/users').catch(e => ({ data: [] }))
             ]);
 
@@ -281,14 +282,11 @@ const CrmPage: React.FC = () => {
             setLeads(custData.filter((c: any) => c.type === 'LEAD').sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
 
             // Sales
-            const salesLoaded = Array.isArray(resSales.data);
-            const salesData = salesLoaded ? resSales.data : [];
-            setSalesListLoaded(salesLoaded);
-            setCustomerIdsWithSales(new Set<number>(salesData
-                .map((row: any) => Number(row.customer?.id ?? row.customer_id))
-                .filter((id: number) => Number.isInteger(id) && id > 0)));
-            setQuotes(salesData.filter((row: any) => isQuoteRow(row)));
-            setOrders(salesData.filter((s: any) => !['QUOTATION', 'CANCELLED'].includes(s.status)));
+            const parsedSales = parseCrmSalesResponse(resSales.data);
+            setSalesListLoaded(parsedSales.salesLoaded);
+            setCustomerIdsWithSales(parsedSales.customerIdsWithSales);
+            setQuotes(parsedSales.quotes);
+            setOrders(parsedSales.orders);
 
             // Users
             setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);

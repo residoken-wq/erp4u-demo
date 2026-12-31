@@ -44,6 +44,7 @@ export interface SalesPageQuery {
 export function parseSalesPageQuery(raw: Record<string, unknown>): SalesPageQuery | null {
     if (raw.page === undefined) return null;
     if (raw.lite !== undefined) throw new BadRequestException('page không dùng chung với lite');
+    if (raw.view !== undefined) throw new BadRequestException('page không dùng chung với view');
     const param = (name: string, fallback?: string) => {
         const value = raw[name] === undefined ? fallback : raw[name];
         if (value !== undefined && typeof value !== 'string') throw new BadRequestException(`${name} không hợp lệ`);

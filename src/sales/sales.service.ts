@@ -2309,6 +2309,98 @@ export class SalesService {
             .orderBy('sample.created_at', 'DESC').getMany();
     }
 
+    private static readonly LITE_SALES_SELECT = [
+        'owner.id', 'owner.uuid', 'owner.order_code', 'owner.status', 'owner.order_date', 'owner.delivery_date',
+        'owner.total_amount', 'owner.customer_id', 'owner.customer_name', 'owner.assigned_to_id',
+        'customer.id', 'customer.name', 'customer.phone', 'customer.assigned_to_id',
+        'seller.id', 'seller.full_name', 'seller.username',
+    ];
+
+    private static readonly CRM_QUOTE_CONVERTED_STATUSES = new Set([
+        'SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED', 'IN_PRODUCTION',
+        'PLANNED', 'MANUFACTURING_COMPLETED', 'PARTIAL_DELIVERY', 'DELIVERED', 'COMPLETED',
+    ]);
+
+    private static readonly CRM_QUOTE_NON_OPEN_STATUSES = [
+        ...SalesService.CRM_QUOTE_CONVERTED_STATUSES,
+        'CANCELLED',
+    ];
+
+    private static isCrmQuoteRow(row: { status?: string | null; order_code?: string | null }) {
+        if (row.status === 'QUOTATION') return true;
+        if (!row.status) return false;
+        return /^BG-/i.test(row.order_code ?? '') &&
+            (row.status === 'CANCELLED' || SalesService.CRM_QUOTE_CONVERTED_STATUSES.has(row.status));
+    }
+
+    private toLiteOrderDto(order: SalesOrder, scope: OwnerPredicate) {
+        const { id, uuid, order_code, status, order_date, delivery_date, total_amount, assigned_to_id, customer } = order;
+        const restricted = customer && !matchesOwner(scope, customer);
+        return {
+            id, uuid, order_code, status, order_date, delivery_date, total_amount, assigned_to_id,
+            assigned_to: this.toSafeOwnerSummary(order.assigned_to),
+            customer_name: customer?.name || order.customer_name || null,
+            ...(restricted ? { customer: { name: customer.name } } : {
+                customer_id: order.customer_id,
+                customer: customer && { id: customer.id, name: customer.name, phone: customer.phone },
+            }),
+        };
+    }
+
+    /**
+     * Tải dữ liệu cho màn CRM: báo giá (đủ cột như lite=1) và đơn hàng tối giản (không tính công nợ/trả hàng).
+     */
+    async findCrmView(actor?: ScopeActor | null) {
+        const scope = actor !== undefined
+            ? (await this.ownerScope?.predicate(actor, 'owner')) ?? null
+            : null;
+        const scopedQuery = () => {
+            const qb = this.orderRepo.createQueryBuilder('owner');
+            if (scope) qb.andWhere(scope.sql, scope.parameters);
+            return qb;
+        };
+
+        const quoteRows = await scopedQuery()
+            .andWhere(
+                "(CAST(owner.status AS text) = 'QUOTATION' OR (LOWER(owner.order_code) LIKE 'bg-%' AND CAST(owner.status AS text) IN (:...quoteStatuses)))",
+                { quoteStatuses: SalesService.CRM_QUOTE_NON_OPEN_STATUSES },
+            )
+            .leftJoin('owner.customer', 'customer')
+            .leftJoin('owner.assigned_to', 'seller')
+            .select(SalesService.LITE_SALES_SELECT)
+            .orderBy(orderDayVN('owner'), 'DESC')
+            .addOrderBy('owner.id', 'DESC')
+            .getMany();
+
+        const orderRows = await scopedQuery()
+            .andWhere("CAST(owner.status AS text) != 'QUOTATION'")
+            .leftJoin('owner.customer', 'customer')
+            .select([
+                'owner.id', 'owner.status', 'owner.order_date', 'owner.customer_id',
+                'customer.id', 'customer.assigned_to_id',
+            ])
+            .getMany();
+
+        return {
+            quotes: quoteRows
+                .filter(row => SalesService.isCrmQuoteRow(row))
+                .map(order => this.toLiteOrderDto(order, scope)),
+            orders: orderRows
+                .filter(order => order.status !== 'QUOTATION')
+                .map(order => {
+                    const restricted = order.customer && !matchesOwner(scope, order.customer);
+                    return {
+                        status: order.status,
+                        order_date: order.order_date,
+                        ...(restricted ? {} : {
+                            customer_id: order.customer_id,
+                            ...(order.customer !== undefined ? { customer: order.customer ? { id: order.customer.id } : null } : {}),
+                        }),
+                    };
+                }),
+        };
+    }
+
     /**
      * Tải danh sách đơn hàng/báo giá có áp dụng chung phạm vi người bán và lọc trạng thái SQL.
      */
@@ -2332,25 +2424,8 @@ export class SalesService {
         if (opts?.lite) {
             const orders = await query.leftJoin('owner.customer', 'customer')
                 .leftJoin('owner.assigned_to', 'seller')
-                .select([
-                    'owner.id', 'owner.uuid', 'owner.order_code', 'owner.status', 'owner.order_date', 'owner.delivery_date',
-                    'owner.total_amount', 'owner.customer_id', 'owner.customer_name', 'owner.assigned_to_id',
-                    'customer.id', 'customer.name', 'customer.phone', 'customer.assigned_to_id',
-                    'seller.id', 'seller.full_name', 'seller.username',
-                ]).getMany();
-            return orders.map(order => {
-                const { id, uuid, order_code, status, order_date, delivery_date, total_amount, assigned_to_id, customer } = order;
-                const restricted = customer && !matchesOwner(scope, customer);
-                return {
-                    id, uuid, order_code, status, order_date, delivery_date, total_amount, assigned_to_id,
-                    assigned_to: this.toSafeOwnerSummary(order.assigned_to),
-                    customer_name: customer?.name || order.customer_name || null,
-                    ...(restricted ? { customer: { name: customer.name } } : {
-                        customer_id: order.customer_id,
-                        customer: customer && { id: customer.id, name: customer.name, phone: customer.phone },
-                    }),
-                };
-            });
+                .select(SalesService.LITE_SALES_SELECT).getMany();
+            return orders.map(order => this.toLiteOrderDto(order, scope));
         }
 
         const orders = await query.setFindOptions({

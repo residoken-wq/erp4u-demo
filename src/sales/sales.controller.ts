@@ -1,6 +1,6 @@
 import { todayVN } from '../common/business-date';
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
-import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Inject, Res, HttpCode, ForbiddenException } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Inject, Res, HttpCode, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
 import { parseSalesPageQuery } from './sales-page';
@@ -374,9 +374,17 @@ export class SalesController {
     @Get()
     @RequirePermission('SALES', 'can_view')
     findAll(@Req() req?: any, @Query('lite') lite?: string, @Query('status') status?: string,
-        @Query() query?: Record<string, unknown>) {
+        @Query() query?: Record<string, unknown>, @Query('view') view?: string) {
         const paging = parseSalesPageQuery(query ?? {});
         if (paging) return this.s.findPage(paging, req?.user ?? null);
+        const rawView = view !== undefined ? view : query?.view;
+        if (rawView !== undefined) {
+            if (rawView !== 'crm') throw new BadRequestException('view không hợp lệ');
+            if (lite !== undefined || status !== undefined || query?.lite !== undefined || query?.status !== undefined) {
+                throw new BadRequestException('view=crm không dùng chung với lite hoặc status');
+            }
+            return this.s.findCrmView(req?.user ?? null);
+        }
         const statuses = status ? String(status).split(',').map((x) => x.trim()).filter(Boolean) : undefined;
         const isLite = lite === '1' || lite === 'true';
         if (!isLite && !statuses) {
