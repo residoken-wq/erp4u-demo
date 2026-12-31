@@ -144,7 +144,7 @@ body {
 }
 
 /* ===== Responsive chung cho mobile (UX-MOBILE1) ===== */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   /* Bảng không khai báo scroll vẫn cuộn ngang được thay vì tràn khung */
   .ant-table-wrapper .ant-table-content { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .ant-table-wrapper .ant-table-pagination { flex-wrap: wrap; row-gap: 8px; justify-content: center; }

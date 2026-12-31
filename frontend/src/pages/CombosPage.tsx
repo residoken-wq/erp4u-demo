@@ -382,7 +382,7 @@ const CombosPage: React.FC = () => {
 
                     {/* --- KHU VỰC THỐNG KÊ TÀI CHÍNH --- */}
                     <div style={{ background: '#f6ffed', padding: 16, borderRadius: 8, border: '1px solid #b7eb8f' }}>
-                        <Row gutter={[16, 12]} style={{ textAlign: 'center' }}>
+                        <Row gutter={[{ xs: 16, md: 24 }, 12]} style={{ textAlign: 'center' }}>
                             <Col xs={12} md={6}>
                                 {canViewCost ? (
                                     <>
