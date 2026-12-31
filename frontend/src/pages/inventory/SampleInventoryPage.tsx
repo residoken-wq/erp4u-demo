@@ -3,7 +3,8 @@ import { matchOption } from '../../utils/optionSearch';
 import { Layout, Typography, Card, Table, Button, Tabs, Space, Modal, Form, InputNumber, Input, Select, message, Tag, Popconfirm, Row, Col, Tooltip, Alert, DatePicker } from 'antd';
 import { PlusOutlined, HistoryOutlined, CheckCircleOutlined, AppstoreOutlined, DeleteOutlined, EditOutlined, FileImageOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
-import { fetchLookup } from '../../utils/lookups';
+import OrderPicker from '../../components/sales/OrderPicker';
+import { sampleReferenceType } from '../../utils/orderLookup';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import { formatVnLongDate, formatVnDateTime } from '../../utils/dateUtils';
@@ -29,7 +30,6 @@ const getGoogleDriveImageUrl = (link: string) => {
 const SampleInventoryPage: React.FC = () => {
     const { canCreate, canUpdate, canDelete } = usePermission('INVENTORY');
     const canViewSales = usePermission('SALES', 'view');
-    const [salesError, setSalesError] = useState('');
     const [customerError, setCustomerError] = useState(false);
     const [activeTab, setActiveTab] = useState('stocks');
     const [companyConfig, setCompanyConfig] = useState<any>(null);
@@ -42,8 +42,6 @@ const SampleInventoryPage: React.FC = () => {
     const [txDateRange, setTxDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
     const [products, setProducts] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]);
-    const [salesSearch, setSalesSearch] = useState('');
-    const [salesOrders, setSalesOrders] = useState<any[]>([]);
     const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
     const [searchText, setSearchText] = useState('');
     
@@ -70,24 +68,6 @@ const SampleInventoryPage: React.FC = () => {
             setCustomerError(false);
         }).catch(() => setCustomerError(true));
     }, [canCreate, canUpdate]);
-
-    useEffect(() => {
-        setSalesOrders([]);
-        setSalesError('');
-        if (!canCreate && !canUpdate) return;
-        let active = true;
-        const request = canViewSales
-            ? api.get('/sales?lite=1').then(({ data }) => data)
-            : fetchLookup(api.get, 'sales-orders', salesSearch).then(orders =>
-                orders.map(order => ({ ...order, order_code: order.code })),
-            );
-        request.then(data => {
-            if (active) setSalesOrders(Array.isArray(data) ? data : []);
-        }).catch(error => {
-            if (active) setSalesError(canViewSales && error.response?.status === 403 ? 'Cần quyền SALES:view để liên kết báo giá hoặc SO.' : 'Lỗi tải báo giá và SO.');
-        });
-        return () => { active = false; };
-    }, [canViewSales, canCreate, canUpdate, salesSearch]);
 
     const fetchProducts = async () => {
         try {
@@ -565,7 +545,6 @@ const SampleInventoryPage: React.FC = () => {
                                         setSelectedCustomerId(val);
                                         const c = customers.find(x => x.id === val);
                                         form.setFieldsValue({ 
-                                            ref_order: undefined, 
                                             reference_type: undefined, 
                                             reference_id: undefined,
                                             receiver_name: c?.name || '',
@@ -585,33 +564,15 @@ const SampleInventoryPage: React.FC = () => {
                                 </Form.Item>
                             </Col>
                             <Col span={8}>
-                                <Form.Item name="ref_order" label="Chọn Báo giá / SO" extra={salesError || undefined}>
-                                    <Select placeholder="Chọn đơn hàng tham chiếu" allowClear disabled={canViewSales && !!salesError}
-                                        showSearch={!canViewSales} filterOption={canViewSales ? undefined : false}
-                                        onSearch={canViewSales ? undefined : setSalesSearch}
-                                        onChange={val => {
-                                            if (val) {
-                                                const order = salesOrders.find(o => o.order_code === val);
-                                                if (order) {
-                                                    form.setFieldsValue({
-                                                        reference_type: order.status === 'QUOTATION' ? 'QUOTE' : 'SO',
-                                                        reference_id: order.id
-                                                    });
-                                                }
-                                            } else {
-                                                form.setFieldsValue({ reference_type: undefined, reference_id: undefined });
-                                            }
-                                        }}
-                                    >
-                                        {salesOrders.filter(o => !canViewSales || o.customer_id === selectedCustomerId).map(o => (
-                                            <Option key={o.order_code} value={o.order_code}>
-                                                {canViewSales ? o.order_code + (o.status === 'QUOTATION' ? ' (Báo giá)' : ' (SO)') : o.label}
-                                            </Option>
-                                        ))}
-                                    </Select>
-                                    <Form.Item name="reference_type" hidden style={{ margin: 0 }}><Input /></Form.Item>
-                                    <Form.Item name="reference_id" hidden style={{ margin: 0 }}><Input /></Form.Item>
+                                <Form.Item name="reference_id" label="Chọn Báo giá / SO">
+                                    <OrderPicker key={String(selectedCustomerId) + ':' + canViewSales}
+                                        mode={canViewSales ? 'sample' : 'lookup'}
+                                        customerId={selectedCustomerId}
+                                        enabled={canCreate || canUpdate}
+                                        onSelectOrder={order => form.setFieldValue('reference_type', sampleReferenceType(order))}
+                                    />
                                 </Form.Item>
+                                <Form.Item name="reference_type" hidden><Input /></Form.Item>
                             </Col>
                             <Col span={8}>
                                 <Form.Item name="deposit_amount" label="Phí đặt cọc (VND)">

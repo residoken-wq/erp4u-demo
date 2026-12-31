@@ -4,6 +4,54 @@ import { formOrders, lookupCodes, lookupReferences, orderOptions, orderParams, r
 import { createLatestGate } from '../customerPaging.ts';
 import { buildReceiptAllocations } from '../allocateAmount.ts';
 import { orderKind } from '../orderVoucher.ts';
+import { pickerLabel, pickerOrders, sampleReferenceType } from '../orderLookup.ts';
+
+test('design keeps the linked cancelled order label across pages without changing result order', () => {
+    const old = { id: 7, order_code: 'SO-7', customer: { name: 'Demo' }, status: 'CANCELLED' };
+    const page = [{ id: 5 }, { id: 3 }];
+    const result = pickerOrders(page, 'design', null, 7, old);
+    assert.deepEqual(result.choices, page);
+    assert.equal(pickerLabel(result.saved, 'design'), 'SO-7 — Demo');
+    assert.equal(pickerLabel(page[0], 'design'), '#5');
+    assert.equal(pickerOrders(page, 'design', null, 3, old).saved, undefined);
+    assert.equal(pickerOrders(page, 'design', null, undefined, old).saved, undefined);
+});
+
+test('sample filters by customer, retains reference type on selection and clears it on removal', () => {
+    const quote = { id: 1, customer_id: 4, status: 'QUOTATION', order_code: 'BG-1' };
+    const order = { id: 2, customer_id: 5, status: 'CANCELLED', order_code: 'SO-2' };
+    const page = [order, quote];
+    const { choices, current } = pickerOrders(page, 'sample', 4, 1, order);
+    assert.deepEqual(choices, [quote]);
+    assert.equal(pickerLabel(current, 'sample'), 'BG-1 (Báo giá)');
+    assert.equal(sampleReferenceType(current), 'QUOTE');
+    assert.equal(pickerLabel(order, 'sample'), 'SO-2 (SO)');
+    assert.equal(sampleReferenceType(order), 'SO');
+    assert.equal(sampleReferenceType(), undefined);
+    assert.deepEqual(pickerOrders(page, 'sample', null, 1, quote).choices, []);
+    const limited = { id: 1, label: 'BG-1 — Demo' };
+    assert.equal(pickerLabel(pickerOrders([limited], 'lookup', 4, 1, null).current, 'lookup'), limited.label);
+});
+
+test('order search forwards 403 for retry and ignores late errors', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const gate = createLatestGate();
+    const events: unknown[] = [];
+    const record = (value: unknown) => events.push(value);
+    const denied = { response: { status: 403 } };
+    const cancel = scheduleOrderSearch(gate, async () => { throw denied; }, record, record);
+    t.mock.timers.tick(300);
+    await Promise.resolve();
+    cancel();
+    const stale = scheduleOrderSearch(gate, async () => { throw Error(); }, record, record);
+    t.mock.timers.tick(300);
+    stale();
+    const close = scheduleOrderSearch(gate, async () => 'ok', record, record);
+    t.mock.timers.tick(300);
+    await Promise.resolve();
+    assert.deepEqual(events, [denied, 'ok']);
+    close();
+});
 
 test('reference lookup batches 200 unique codes, limits concurrency and maps lightweight rows', async () => {
     const codes = Array.from({ length: 801 }, (_, i) => `SO-${i}`);

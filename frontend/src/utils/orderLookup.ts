@@ -2,18 +2,39 @@ import type { createLatestGate } from './customerPaging.ts';
 
 export function scheduleOrderSearch<T>(
     gate: ReturnType<typeof createLatestGate>, get: (signal: AbortSignal) => Promise<T>,
-    apply: (page: T) => void, fail: () => void,
+    apply: (page: T) => void, fail: (error: unknown) => void,
 ) {
     const turn = gate.begin();
     const timer = setTimeout(async () => {
         try {
             const page = await get(turn.signal);
             if (turn.isCurrent()) apply(page);
-        } catch {
-            if (turn.isCurrent()) fail();
+        } catch (error) {
+            if (turn.isCurrent()) fail(error);
         }
     }, 300);
     return () => { clearTimeout(timer); gate.cancel(); };
+}
+
+export type PickerMode = 'design' | 'sample' | 'lookup';
+
+export function pickerOrders(items: any[], mode: PickerMode, customerId: number | null | undefined,
+    id: number | undefined, selected: any) {
+    const choices = mode === 'sample' ? items.filter(o => customerId && o.customer_id === customerId) : items;
+    const current = choices.find(o => o.id === id);
+    const saved = selected?.id === id ? selected : undefined;
+    return { choices, current, saved };
+}
+
+export function pickerLabel(order: any, mode: PickerMode) {
+    if (mode === 'lookup') return order.label;
+    const code = order.order_code || `#${order.id}`;
+    if (mode === 'sample') return code + (order.status === 'QUOTATION' ? ' (Báo giá)' : ' (SO)');
+    return code + (order.customer?.name ? ' — ' + order.customer.name : '');
+}
+
+export function sampleReferenceType(order?: { status: string }) {
+    return order ? (order.status === 'QUOTATION' ? 'QUOTE' : 'SO') : undefined;
 }
 
 export function orderParams(page: number, pageSize: number, q: string, customer?: number | 'ALL', excludeId?: number) {

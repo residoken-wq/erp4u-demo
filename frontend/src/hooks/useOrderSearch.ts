@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { message } from 'antd';
+import { fetchLookup } from '../utils/lookups';
 import api from '../utils/api';
 import { createLatestGate } from '../utils/customerPaging';
 import { formOrders, lookupCodes, lookupReferences, orderParams, rememberOrders, scheduleOrderSearch } from '../utils/orderLookup';
@@ -53,7 +54,8 @@ export function useFormOrders(codes: string[], enabled: boolean, suggestions: an
     return { ...result, items: resolved === seen ? items : formOrders(codes, resolved).items };
 }
 
-export function useOrderSearch(open: boolean, size: number, customer?: number | 'ALL', excludeId?: number) {
+export function useOrderSearch(open: boolean, size: number, customer?: number | 'ALL', excludeId?: number, picker?: 'sales' | 'lookup') {
+    const [error, setError] = useState<unknown>(null);
     const gate = useRef(createLatestGate()).current;
     const [q, setQ] = useState('');
     const [page, setPage] = useState(1);
@@ -63,6 +65,7 @@ export function useOrderSearch(open: boolean, size: number, customer?: number | 
     const [result, setResult] = useState<{ items: any[]; total: number }>({ items: [], total: 0 });
 
     useEffect(() => {
+        setError(null);
         if (!open) {
             setResult({ items: [], total: 0 });
             return;
@@ -70,13 +73,23 @@ export function useOrderSearch(open: boolean, size: number, customer?: number | 
         setLoading(true);
         setResult(prev => ({ items: [], total: page === 1 ? 0 : prev.total }));
         const params = orderParams(page, pageSize, q, customer, excludeId);
-        return scheduleOrderSearch(gate, async signal => (await api.get('/sales', { params, signal })).data,
+        return scheduleOrderSearch(gate, async signal => {
+            if (picker === 'lookup') {
+                const items = await fetchLookup(api.get, 'sales-orders', q);
+                return { items, total: items.length };
+            }
+            return (await api.get('/sales', { params, signal })).data;
+        },
             data => { setResult(data); setLoading(false); },
-            () => { setLoading(false); message.error('Không thể tải danh sách đơn/báo giá'); });
-    }, [open, q, page, pageSize, customer, excludeId, revision, gate]);
+            err => {
+                setLoading(false);
+                if (picker) setError(err || true);
+                else message.error('Không thể tải danh sách đơn/báo giá');
+            });
+    }, [open, q, page, pageSize, customer, excludeId, revision, gate, picker]);
 
     return {
-        ...result, loading, q, page, pageSize, setPage,
+        ...result, loading, error, q, page, pageSize, setPage,
         search: (value: string) => { setQ(value); setPage(1); },
         reload: () => setRevision(n => n + 1),
         paginate: (next: number, limit: number) => {
