@@ -355,6 +355,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
                 title: "4. Xem lịch sử thanh toán của đơn",
                 description: "Sau khi báo giá chuyển thành đơn bán, mở “Thanh Toán & Lịch Sử” trên Portal. Các khoản thu đang chờ kế toán xác nhận hiện nhãn “Đang chờ xác nhận” và không kèm mã QR riêng (khoản bị kế toán trả lại không hiển thị cho khách). Khối “Quét mã để thanh toán” chỉ tạo mã VietQR cho số tiền “Còn phải trả” sau khi trừ phần đã thu và các khoản đang chờ xác nhận; khi số còn phải trả bằng 0 thì không hiện mã QR. Bảng “Chi tiết giao dịch” hiển thị cả khoản hoàn tiền khi trả hàng với loại “Hoàn tiền”, cùng các giao dịch cấn trừ Credit và đảo bù Credit của đơn.",
             },
+            {
+                title: "5. Đăng nhập cổng khách hàng trên điện thoại",
+                description: "Hướng dẫn khách mở trang đăng nhập Portal, nhập email đã đăng ký rồi bấm “Gửi Mã OTP”, sau đó nhập mã 6 số từ email và bấm “Xác Nhận Đăng Nhập”. Trên màn hình chính, “Tổng đơn hàng” và “Đơn đang xử lý” tính trên mọi đơn, còn “Đã mua” cộng tổng tiền các đơn không gồm đơn huỷ. Kéo xuống cuối danh sách đơn hàng và bấm “Xem thêm đơn hàng” để tải tiếp các đơn cũ. Khi cần mua lại, khách bấm “Đặt lại” trên đơn, chỉnh số lượng rồi bấm “Gửi Yêu Cầu Đặt Lại” để tạo báo giá mới. Để kiểm tra số tiền cần thanh toán, khách bấm “Xem báo giá” trên đơn để mở “Thanh Toán & Lịch Sử” và xem mục “Còn phải trả”.",
+            },
         ],
     },
     {

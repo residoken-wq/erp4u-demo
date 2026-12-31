@@ -313,7 +313,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Lấy dữ liệu mới',
-                description: 'Bấm “Làm mới” để tải lại danh sách trước khi đối chiếu hoạt động cần kiểm tra.',
+                description: 'Bấm “Làm mới” để tải lại danh sách trước khi đối chiếu hoạt động cần kiểm tra. Bảng nhật ký có phân trang theo từng trang và cho phép đổi số dòng hiển thị (20, 50 hoặc 100 dòng/trang). Cuối bảng hiển thị “Tổng … dòng” để biết tổng số bản ghi.',
             },
         ],
     },
