@@ -13,6 +13,7 @@ export function useReferencedOrders(codes: string[], enabled: boolean, refresh?:
 function useOrderLookup(codes: string[], enabled: boolean, mode: 'reference' | 'form', refresh?: unknown) {
     const key = enabled && codes.length ? JSON.stringify(codes) : '';
     const [result, setResult] = useState<{ key: string; items: any[]; failed?: boolean }>({ key: '', items: [] });
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
         if (!key) {
             setResult({ key: '', items: [] });
@@ -31,9 +32,10 @@ function useOrderLookup(codes: string[], enabled: boolean, mode: 'reference' | '
                 if (mode === 'form') message.error('Không thể tra đơn liên kết. Vui lòng thử lại.');
             });
         return () => controller.abort();
-    }, [key, refresh, mode]);
+    }, [key, refresh, mode, attempt]);
     return { items: key && result.key === key ? result.items : emptyOrders, pending: !!key && result.key !== key,
-        failed: !!key && result.key === key && result.failed };
+        failed: !!key && result.key === key && result.failed,
+        retry: () => { setResult({ key: '', items: [] }); setAttempt(n => n + 1); } };
 }
 
 export function useFormOrders(codes: string[], enabled: boolean, suggestions: any[]) {

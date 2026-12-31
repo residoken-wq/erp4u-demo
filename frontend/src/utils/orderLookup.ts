@@ -103,5 +103,10 @@ async function lookupBatches<T>(codes: string[], size: number, load: (batch: str
 }
 
 export function orderOptions(selected: any[], items: any[]) {
-    return [...new Map([...selected, ...items].map(o => [o.order_code, o])).values()];
+    const options = new Map<string, any>();
+    for (const order of [...selected, ...items]) {
+        const key = codeKey(order.order_code);
+        if (!options.has(key)) options.set(key, order);
+    }
+    return [...options.values()];
 }

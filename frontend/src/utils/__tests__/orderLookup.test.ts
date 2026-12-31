@@ -133,3 +133,8 @@ test('finance retains off-page selections and allocates by total independently o
     assert.equal(orderKind(['DEMO-1'], orders), 'SALES');
     assert.deepEqual(buildReceiptAllocations(['DEMO-1', 'DEMO-2'], 100, orders).map(a => a.amount), [75, 25]);
 });
+
+test('options drop case-only duplicates and keep the code already on the voucher', () => {
+    const options = orderOptions([{ order_code: 'so-001' }], [{ order_code: 'SO-001' }, { order_code: 'SO-002' }]);
+    assert.deepEqual(options.map(o => o.order_code), ['so-001', 'SO-002']);
+});

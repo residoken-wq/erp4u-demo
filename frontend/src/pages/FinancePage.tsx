@@ -14,7 +14,7 @@ import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import { useFormOrders, useOrderSearch, useReferencedOrders } from '../hooks/useOrderSearch';
 import { orderOptions, referenceCodes } from '../utils/orderLookup';
-import {
+import { Alert,
     Card, Row, Col, Statistic, Table, Button, Tabs, Modal, Form,
     Input, Select, DatePicker, Tag, message, Popconfirm, Pagination,
     Radio, InputNumber, Space, Segmented, Divider, Tooltip, Typography, Descriptions, Badge, Collapse
@@ -2079,6 +2079,11 @@ const FinancePage: React.FC = () => {
                         </Form.List>}
                     </div>
 
+                    {selected.failed && (
+                        <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+                            message="Chưa tra được đơn liên kết nên chưa lưu được phiếu."
+                            action={<Button size="small" onClick={selected.retry}>Thử lại</Button>} />
+                    )}
                     <Button type="primary" htmlType="submit" block size="large" disabled={selected.failed} loading={isSavingTrans}>Lưu Phiếu</Button>
                 </Form>
             </Modal>
