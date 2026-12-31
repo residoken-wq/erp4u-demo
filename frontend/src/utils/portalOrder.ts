@@ -37,3 +37,16 @@ export function validatePortalCart(cart: Record<string, number>) {
     }
     return { errors, lineError, invalid: !!lineError || errors.size > 0 };
 }
+
+/** Nối thêm trang đơn hàng mới vào danh sách hiện có, bỏ trùng theo id và giữ thứ tự. */
+export function mergePortalOrders<T extends { id: number }>(existing: T[], incoming: T[]): T[] {
+    const seen = new Set(existing.map((o) => o.id));
+    const merged = [...existing];
+    for (const order of incoming) {
+        if (!seen.has(order.id)) {
+            seen.add(order.id);
+            merged.push(order);
+        }
+    }
+    return merged;
+}

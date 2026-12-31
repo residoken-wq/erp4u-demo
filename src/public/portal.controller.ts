@@ -48,6 +48,29 @@ function publicPromotion(p: PortalPromotion) {
     };
 }
 
+export const PORTAL_ORDERS_PAGE_SIZE = 20;
+export const PORTAL_ACTIVE_ORDER_STATUSES = [
+    'SO_PENDING',
+    'SO_CONFIRMED',
+    'DEPOSITED',
+    'SAMPLE_APPROVED',
+    'IN_PRODUCTION',
+    'PLANNED',
+    'MANUFACTURING_COMPLETED',
+] as const;
+
+export function parsePortalOrdersOffset(raw?: string): number {
+    if (raw === undefined) return 0;
+    if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
+        throw new BadRequestException('orders_offset phải là số nguyên >= 0');
+    }
+    const offset = Number(raw);
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+        throw new BadRequestException('orders_offset phải là số nguyên >= 0');
+    }
+    return offset;
+}
+
 @Controller('public/portal')
 @UseGuards(RateLimitGuard)
 export class PortalController {
@@ -372,6 +395,7 @@ export class PortalController {
     async getDashboard(
         @Param('slug') slug: string,
         @Headers('authorization') authHeader: string,
+        @Query('orders_offset') ordersOffsetRaw?: string,
     ) {
         const session = await this.validateSession(authHeader);
 
@@ -379,6 +403,8 @@ export class PortalController {
         if (session.slug !== slug) {
             throw new HttpException('Slug không khớp với phiên đăng nhập', HttpStatus.FORBIDDEN);
         }
+
+        const ordersOffset = parsePortalOrdersOffset(ordersOffsetRaw);
 
         try {
             const customer = await this.customerRepo.findOne({
@@ -390,13 +416,34 @@ export class PortalController {
                 throw new HttpException('Không tìm thấy khách hàng', HttpStatus.NOT_FOUND);
             }
 
-            // Fetch orders for this customer
-            const orders = await this.salesOrderRepo.find({
+            const statsRow = await this.salesOrderRepo
+                .createQueryBuilder('o')
+                .select('COUNT(o.id)', 'total_orders')
+                .addSelect(
+                    'COALESCE(SUM(CASE WHEN o.status <> :cancelledStatus THEN o.total_amount ELSE 0 END), 0)',
+                    'total_revenue',
+                )
+                .addSelect(
+                    'COALESCE(SUM(CASE WHEN o.status IN (:...activeStatuses) THEN 1 ELSE 0 END), 0)',
+                    'active_orders',
+                )
+                .where('o.customer_id = :customerId', { customerId: customer.id })
+                .setParameters({
+                    cancelledStatus: 'CANCELLED',
+                    activeStatuses: [...PORTAL_ACTIVE_ORDER_STATUSES],
+                })
+                .getRawOne();
+
+            // Fetch paged orders for this customer
+            const fetchedOrders = await this.salesOrderRepo.find({
                 where: { customer_id: customer.id },
                 relations: ['items', 'items.product', 'assigned_to'],
-                order: { order_date: 'DESC' },
-                take: 20,
+                order: { order_date: 'DESC', id: 'DESC' },
+                skip: ordersOffset,
+                take: PORTAL_ORDERS_PAGE_SIZE + 1,
             });
+            const ordersHasMore = fetchedOrders.length > PORTAL_ORDERS_PAGE_SIZE;
+            const orders = ordersHasMore ? fetchedOrders.slice(0, PORTAL_ORDERS_PAGE_SIZE) : fetchedOrders;
 
             // Fetch active promotions for this customer
             let promotions: PortalPromotion[] = [];
@@ -407,20 +454,15 @@ export class PortalController {
                 console.warn('Could not fetch promotions:', e.message);
             }
 
-            // Calculate stats
-            const totalOrders = orders.length;
-            const totalRevenue = orders
-                .filter(o => o.status !== 'CANCELLED')
-                .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
-            const activeOrders = orders.filter(o =>
-                ['SO_PENDING', 'SO_CONFIRMED', 'DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'PLANNED', 'MANUFACTURING_COMPLETED'].includes(o.status)
-            ).length;
+            const totalOrders = Number(statsRow?.total_orders ?? 0);
+            const totalRevenue = Number(statsRow?.total_revenue ?? 0);
+            const activeOrders = Number(statsRow?.active_orders ?? 0);
 
             const watermarkConfig = await this.configRepo.findOne({ where: { key: 'PORTAL_WATERMARK_IMAGE' } });
             const supportPhone = await this.configRepo.findOne({ where: { key: 'COMPANY_PHONE' } });
             const supportEmail = await this.configRepo.findOne({ where: { key: 'COMPANY_EMAIL' } });
 
-            const receivables = await this.salesService.getOrderReceivableDetailsMap(orders);
+            const receivables = orders.length > 0 ? await this.salesService.getOrderReceivableDetailsMap(orders) : new Map();
 
             return {
                 customer: {
@@ -473,6 +515,7 @@ export class PortalController {
                         })),
                     };
                 }),
+                orders_has_more: ordersHasMore,
                 promotions: promotions.map(publicPromotion),
                 watermark_image: watermarkConfig?.value || '',
                 // Chỉ trả sau khi khách đã xác thực OTP; /system/company công khai không có SĐT/email.

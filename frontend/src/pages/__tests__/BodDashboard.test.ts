@@ -27,6 +27,12 @@ test('BodDashboard renders prior lead conversion line, 50/30/20 forecast note, a
     assert.doesNotMatch(topCategoriesMatch[0], /ĐVT/);
 });
 
+test('BodDashboard labels HighValueLeads top 15 and AR 20-order cap clearly', () => {
+    assert.match(bodSource, /Leads Giá trị cao cần Win \(Top 15 lead\)/);
+    assert.match(bodSource, /ar\.details\.length >= 20/);
+    assert.match(bodSource, /Hiện 20 đơn nợ lâu nhất/);
+});
+
 test('SalesStrategyDashboard remains compatible with analytics response shape', () => {
     assert.match(strategySource, /api\.get\(['"]\/sales\/analytics['"]/);
     for (const key of ['kpi', 'funnelData', 'velocityData', 'scorecardData', 'forecastData', 'lostReasons', 'topProducts', 'highValueLeads']) {

@@ -28,10 +28,17 @@ describe('PortalController.getDashboard receivables with returns', () => {
             getActivePromotionsForCustomer: jest.fn(async () => []),
         }) as SalesService;
 
+        const statsQb: any = {
+            select: () => statsQb,
+            addSelect: () => statsQb,
+            where: () => statsQb,
+            setParameters: () => statsQb,
+            getRawOne: jest.fn(async () => ({ total_orders: orders.length, total_revenue: 3000, active_orders: 0 })),
+        };
         const controller = Object.assign(Object.create(PortalController.prototype), {
             validateSession: jest.fn(async () => ({ slug: 'demo-1', customer_id: 1 })),
             customerRepo: { findOne: jest.fn(async () => ({ id: 1, name: 'Khách hàng Demo 01', code: 'KH-01' })) },
-            salesOrderRepo: { find: jest.fn(async () => orders) },
+            salesOrderRepo: { find: jest.fn(async () => orders), createQueryBuilder: jest.fn(() => statsQb) },
             configRepo: { findOne: jest.fn(async () => null) },
             salesService,
         }) as PortalController;

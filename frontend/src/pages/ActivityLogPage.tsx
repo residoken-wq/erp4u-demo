@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Table, Tag, Card, Button, Tabs } from 'antd';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Table, Tag, Card, Button, Tabs } from 'antd';
 import { ReloadOutlined, DatabaseOutlined, UserOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { createLatestGate } from '../utils/customerPaging';
+import { LOG_PAGE_SIZE, loadActivityLogsPage } from '../utils/activityLogsPaging';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 
@@ -9,23 +11,21 @@ dayjs.extend(relativeTime);
 
 const ActivityLogPage: React.FC = () => {
     const [logs, setLogs] = useState<any[]>([]);
+    const [logsTotal, setLogsTotal] = useState(0);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(LOG_PAGE_SIZE);
     const [loadingLogs, setLoadingLogs] = useState(false);
+    const [logsLoadFailed, setLogsLoadFailed] = useState(false);
+    const [logsRefreshTick, setLogsRefreshTick] = useState(0);
+    const gate = useRef(createLatestGate()).current;
 
     const [users, setUsers] = useState<any[]>([]);
     const [loadingUsers, setLoadingUsers] = useState(false);
 
     const [activeTab, setActiveTab] = useState('1');
 
-    const fetchLogs = async () => {
-        setLoadingLogs(true);
-        try {
-            const res = await api.get('/system/logs'); // Need to ensure this endpoint exists in SystemController
-            setLogs(res.data);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoadingLogs(false);
-        }
+    const retryLogs = () => {
+        setLogsRefreshTick((n) => n + 1);
     };
 
     const fetchUsers = async () => {
@@ -48,15 +48,48 @@ const ActivityLogPage: React.FC = () => {
 
     const fetchData = () => {
         if (activeTab === '1') {
-            fetchLogs();
+            retryLogs();
         } else {
             fetchUsers();
         }
     };
 
     useEffect(() => {
-        fetchData();
-    }, [activeTab]);
+        if (activeTab !== '1') {
+            gate.cancel();
+            fetchUsers();
+            return;
+        }
+        let active = true;
+        setLoadingLogs(true);
+        setLogsLoadFailed(false);
+        loadActivityLogsPage(
+            async (params, signal) => (await api.get('/system/logs', { params, signal })).data,
+            page,
+            pageSize,
+            gate,
+        ).then((res) => {
+            if (!active || !res) return;
+            if (res.page !== page) {
+                setPage(res.page);
+                return;
+            }
+            setLogs(res.items);
+            setLogsTotal(res.total);
+            setLoadingLogs(false);
+        }).catch((err: any) => {
+            if (!active) return;
+            if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') return;
+            console.error(err);
+            setLogs([]);
+            setLogsLoadFailed(true);
+            setLoadingLogs(false);
+        });
+        return () => {
+            active = false;
+            gate.cancel();
+        };
+    }, [activeTab, page, pageSize, logsRefreshTick, gate]);
 
     const columns = [
         {
@@ -196,13 +229,40 @@ const ActivityLogPage: React.FC = () => {
                         key: '1',
                         label: 'Nhật ký hoạt động',
                         children: (
-                            <Table
-                                dataSource={logs}
-                                columns={columns}
-                                rowKey="id"
-                                loading={loadingLogs}
-                                pagination={{ pageSize: 20 }}
-                            />
+                            <>
+                                {logsLoadFailed && (
+                                    <Alert
+                                        type="error"
+                                        showIcon
+                                        style={{ marginBottom: 16 }}
+                                        message="Không tải được nhật ký hoạt động"
+                                        action={<Button size="small" loading={loadingLogs} onClick={retryLogs}>Thử lại</Button>}
+                                    />
+                                )}
+                                <Table
+                                    dataSource={logs}
+                                    columns={columns}
+                                    rowKey="id"
+                                    loading={loadingLogs}
+                                    pagination={{
+                                        current: page,
+                                        pageSize,
+                                        total: logsTotal,
+                                        showSizeChanger: true,
+                                        pageSizeOptions: ['20', '50', '100'],
+                                        showTotal: (t) => `Tổng ${t} dòng`,
+                                    }}
+                                    onChange={(pag) => {
+                                        const nextSize = pag.pageSize || pageSize;
+                                        if (nextSize !== pageSize) {
+                                            setPageSize(nextSize);
+                                            setPage(1);
+                                            return;
+                                        }
+                                        setPage(pag.current || 1);
+                                    }}
+                                />
+                            </>
                         )
                     },
                     {

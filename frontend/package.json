@@ -250,7 +250,9 @@
     "src/pages/inventory/__tests__/pendingPaging.test.ts",
     "src/pages/inventory/__tests__/historyPaging.test.ts",
     "src/utils/__tests__/orderLookup.test.ts",
-    "src/utils/__tests__/crmSales.test.ts"
+    "src/utils/__tests__/crmSales.test.ts",
+    "src/utils/__tests__/portalOrdersPaging.test.ts",
+    "src/utils/__tests__/activityLogsPaging.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

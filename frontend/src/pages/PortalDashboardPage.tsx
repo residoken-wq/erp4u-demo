@@ -5,7 +5,7 @@ import axios from 'axios';
 import { API_URL } from '../config';
 import PortalUserGuide from '../components/PortalUserGuide';
 import { getGoogleDriveImageUrl } from '../utils/googleDrive';
-import { MAX_PORTAL_QUANTITY, portalNoteError, validatePortalCart } from '../utils/portalOrder';
+import { MAX_PORTAL_QUANTITY, mergePortalOrders, portalNoteError, validatePortalCart } from '../utils/portalOrder';
 import { Alert, Watermark, Modal, Spin } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined, InboxOutlined, WarningOutlined } from '@ant-design/icons';
 import PortalB2BCustomizer from '../components/b2b/PortalB2BCustomizer';
@@ -89,6 +89,7 @@ interface DashboardData {
     customer: CustomerInfo;
     stats: { total_orders: number; total_revenue: number; active_orders: number };
     orders: Order[];
+    orders_has_more?: boolean;
     promotions: PromotionInfo[];
     watermark_image?: string;
     support?: { phone?: string; email?: string };
@@ -144,6 +145,8 @@ const PortalDashboardPage: React.FC = () => {
     const [previewVisible, setPreviewVisible] = useState(false);
     const [previewImage, setPreviewImage] = useState('');
     const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+    const [ordersMoreLoading, setOrdersMoreLoading] = useState(false);
+    const [ordersMoreError, setOrdersMoreError] = useState('');
 
     // ===== REORDER MODAL STATE =====
     const [reorderModalOrder, setReorderModalOrder] = useState<Order | null>(null);
@@ -214,6 +217,7 @@ const PortalDashboardPage: React.FC = () => {
             navigate('/portal/login');
             return;
         }
+        setOrdersMoreError('');
         try {
             const res = await axios.get(`${API_URL}/public/portal/dashboard/${slug}`, {
                 headers: { Authorization: `Bearer ${token}` }
@@ -236,6 +240,40 @@ const PortalDashboardPage: React.FC = () => {
     }, [slug, token, navigate]);
 
     useEffect(() => { fetchDashboard(); }, [fetchDashboard]);
+
+    const handleLoadMoreOrders = async () => {
+        if (!token || !slug || !data?.orders_has_more || ordersMoreLoading) return;
+        setOrdersMoreLoading(true);
+        setOrdersMoreError('');
+        try {
+            const res = await axios.get(`${API_URL}/public/portal/dashboard/${slug}`, {
+                params: { orders_offset: data.orders.length },
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            setData(prev => {
+                if (!prev) return res.data;
+                return {
+                    ...prev,
+                    stats: res.data.stats ?? prev.stats,
+                    orders: mergePortalOrders(prev.orders, res.data.orders || []),
+                    orders_has_more: Boolean(res.data.orders_has_more),
+                };
+            });
+        } catch (err: any) {
+            if (err.response?.status === 401) {
+                sessionStorage.clear();
+                navigate('/portal/login');
+                return;
+            }
+            if (err.response?.status === 402 && err.response?.data?.code === 'PACKAGE_REQUIRED') {
+                setLockedPackage(err.response.data.package || 'SALES');
+                return;
+            }
+            setOrdersMoreError(err.response?.data?.message || 'Không thể tải thêm đơn hàng. Vui lòng thử lại.');
+        } finally {
+            setOrdersMoreLoading(false);
+        }
+    };
 
     const [reorderError, setReorderError] = useState('');
     const reorderValidation = validatePortalCart(reorderItems);
@@ -777,6 +815,35 @@ const PortalDashboardPage: React.FC = () => {
                                     </div>
                                 );
                             })}
+                        </div>
+                    )}
+                    {ordersMoreError && (
+                        <Alert
+                            type="error"
+                            showIcon
+                            message={ordersMoreError}
+                            style={{ marginTop: 16 }}
+                        />
+                    )}
+                    {data.orders_has_more && (
+                        <div style={{ textAlign: 'center', marginTop: 20 }}>
+                            <button
+                                type="button"
+                                onClick={handleLoadMoreOrders}
+                                disabled={ordersMoreLoading}
+                                style={{
+                                    ...S.outlineBtn,
+                                    padding: '10px 24px',
+                                    fontSize: 14,
+                                    fontWeight: 600,
+                                    color: '#272F72',
+                                    borderColor: '#272F72',
+                                    opacity: ordersMoreLoading ? 0.6 : 1,
+                                    cursor: ordersMoreLoading ? 'not-allowed' : 'pointer',
+                                }}
+                            >
+                                {ordersMoreLoading ? 'Đang tải...' : 'Xem thêm đơn hàng'}
+                            </button>
                         </div>
                     )}
                 </section>
