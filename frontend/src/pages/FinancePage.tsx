@@ -52,7 +52,7 @@ import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseMod
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import { hasPermission } from '../utils/permissions';
-import { buildReceiptAllocations, receiptAllocationError } from '../utils/allocateAmount';
+import { getExistingReceiptAllocations, planReceiptAllocations, receiptAllocationError } from '../utils/allocateAmount';
 import { summarizeSoProfitRows } from '../utils/moneyDisplayHelpers';
 
 const { Option } = Select;
@@ -108,6 +108,13 @@ const FinancePage: React.FC = () => {
         if (isTransModalOpen) voucherAttempt.current = null;
     }, [isTransModalOpen]);
     const changedTransactionFields = useRef(new Set<string>());
+    const [allocationPlanNotice, setAllocationPlanNotice] = useState<{
+        zeroAmountCodes: string[];
+        excessAmount: number;
+        excessTargetCode: string | null;
+        missingDebtInfo: boolean;
+        missingDebtCodes: string[];
+    } | null>(null);
     // isCatModalOpen không còn dùng vì Form nằm trên trang, ta dùng editingCategory để control
     const [editingCategory, setEditingCategory] = useState<any>(null); // <--- MỚI: Lưu danh mục đang sửa
     const [editingTransaction, setEditingTransaction] = useState<any>(null); // <--- State for editing transaction
@@ -146,20 +153,46 @@ const FinancePage: React.FC = () => {
     const salesOrders = selected.items;
     const linkedKind = orderKind(codes, salesOrders);
     const externalOrder = Form.useWatch('is_external_order', formTrans);
+    const applyReceiptAllocations = (targetCodes: string[], rawAmount: unknown, targetType: string, isExternal: boolean) => {
+        if (isExternal) {
+            setAllocationPlanNotice(null);
+            return [];
+        }
+        const plan = planReceiptAllocations(targetCodes || [], rawAmount, salesOrders, {
+            type: targetType,
+            existingAllocations: getExistingReceiptAllocations(editingTransaction),
+        });
+        if (
+            targetType === 'INCOME' &&
+            (plan.zeroAmountCodes.length > 0 || plan.excessAmount > 0 || plan.missingDebtInfo)
+        ) {
+            setAllocationPlanNotice({
+                zeroAmountCodes: plan.zeroAmountCodes,
+                excessAmount: plan.excessAmount,
+                excessTargetCode: plan.excessTargetCode,
+                missingDebtInfo: plan.missingDebtInfo,
+                missingDebtCodes: plan.missingDebtCodes,
+            });
+        } else {
+            setAllocationPlanNotice(null);
+        }
+        return plan.allocations;
+    };
     const resetOrderMode = (codes: string[], type: string) => {
         const kind = orderKind(codes, salesOrders);
         const external = editingTransaction ? !!editingTransaction.is_external_order : defaultExternalOrder(type, kind);
         formTrans.setFieldsValue({
             is_external_order: external,
-            allocations: external ? [] : buildReceiptAllocations(codes || [], formTrans.getFieldValue('amount'), salesOrders),
+            allocations: applyReceiptAllocations(codes || [], formTrans.getFieldValue('amount'), type, external),
         });
     };
     const resetOnLookup = useRef(false);
     useEffect(() => {
         if (!isTransModalOpen) {
             resetOnLookup.current = false;
+            setAllocationPlanNotice(null);
             suggestions.search('');
-        } else if (resetOnLookup.current && !selected.pending && !selected.failed) {
+        } else if (resetOnLookup.current && !selected.pending) {
             resetOnLookup.current = false;
             resetOrderMode(codes, currentTransType);
         }
@@ -438,6 +471,7 @@ const FinancePage: React.FC = () => {
 
     const handleEditTransaction = (record: any) => {
         changedTransactionFields.current.clear();
+        setAllocationPlanNotice(null);
         setEditingTransaction(record);
 
         // Try to find customer by name if no ID (Entity lacks customer_id)
@@ -1842,7 +1876,11 @@ const FinancePage: React.FC = () => {
                     form={formTrans}
                     disabled={selected.pending}
                     layout="vertical"
-                    onValuesChange={changes => Object.keys(changes).forEach(key => changedTransactionFields.current.add(key))}
+                    onValuesChange={changes => {
+                        Object.keys(changes).forEach(key => changedTransactionFields.current.add(key));
+                        // Đã sửa tay từng dòng thì cảnh báo của lần tự chia không còn đúng.
+                        if ('allocations' in changes) setAllocationPlanNotice(null);
+                    }}
                     onFinish={handleSaveTrans} initialValues={{ date: vnCalendarDay(), type: activeTab === 'EXPENSE' ? 'EXPENSE' : 'INCOME' }}>
 
                     <Form.Item name="type" label="Loại phiếu" rules={[{ required: true }]}>
@@ -1922,8 +1960,12 @@ const FinancePage: React.FC = () => {
                                     onChange={(v: any) => {
                                         // Nhập số tiền sau khi đã chọn đơn: chia lại phân bổ cho các đơn đã chọn
                                         const codes = formTrans.getFieldValue('reference_code');
-                                        if (!externalOrder && Array.isArray(codes) && codes.length > 0) {
-                                            formTrans.setFieldsValue({ allocations: buildReceiptAllocations(codes, v, salesOrders) });
+                                        const type = formTrans.getFieldValue('type');
+                                        const isExternal = !!formTrans.getFieldValue('is_external_order');
+                                        if (!isExternal && Array.isArray(codes) && codes.length > 0) {
+                                            formTrans.setFieldsValue({ allocations: applyReceiptAllocations(codes, v, type, false) });
+                                        } else {
+                                            setAllocationPlanNotice(null);
                                         }
                                     }}
                                 />
@@ -2038,8 +2080,12 @@ const FinancePage: React.FC = () => {
                             <Form.Item name="is_external_order" label="Liên kết đơn hàng">
                                 <Radio.Group disabled={!!editingTransaction} onChange={event => {
                                     formTrans.setFieldsValue({
-                                        allocations: event.target.value ? [] : buildReceiptAllocations(
-                                            formTrans.getFieldValue('reference_code'), formTrans.getFieldValue('amount'), salesOrders),
+                                        allocations: applyReceiptAllocations(
+                                            formTrans.getFieldValue('reference_code') || [],
+                                            formTrans.getFieldValue('amount'),
+                                            formTrans.getFieldValue('type'),
+                                            !!event.target.value,
+                                        ),
                                     });
                                 }}>
                                     <Space direction="vertical">
@@ -2089,11 +2135,40 @@ const FinancePage: React.FC = () => {
                                                     </Space>
                                                 );
                                             })}
+                                            {currentTransType === 'INCOME' && (
+                                                <div style={{ fontSize: 12, color: '#595959', marginTop: 4 }}>
+                                                    Tự chia: trả hết nợ đơn cũ trước. Có thể sửa từng dòng.
+                                                </div>
+                                            )}
                                         </div>
                                     )}
                                 </>
                             )}
                         </Form.List>}
+                        {!externalOrder && allocationPlanNotice?.missingDebtInfo && (
+                            <Alert
+                                type="warning"
+                                showIcon
+                                style={{ marginTop: 8 }}
+                                message={`Thiếu số còn nợ (${allocationPlanNotice.missingDebtCodes.join(', ')}); đang chia theo giá trị đơn. Vui lòng kiểm tra tay.`}
+                            />
+                        )}
+                        {!externalOrder && allocationPlanNotice && allocationPlanNotice.zeroAmountCodes.length > 0 && (
+                            <Alert
+                                type="info"
+                                showIcon
+                                style={{ marginTop: 8 }}
+                                message={`Đơn chưa được chia tiền (0 đ): ${allocationPlanNotice.zeroAmountCodes.join(', ')}.`}
+                            />
+                        )}
+                        {!externalOrder && allocationPlanNotice && allocationPlanNotice.excessAmount > 0 && allocationPlanNotice.excessTargetCode && (
+                            <Alert
+                                type="warning"
+                                showIcon
+                                style={{ marginTop: 8 }}
+                                message={`Số tiền thu vượt tổng công nợ ${allocationPlanNotice.excessAmount.toLocaleString()} đ; phần dư đặt vào đơn mới nhất (${allocationPlanNotice.excessTargetCode}).`}
+                            />
+                        )}
                     </div>
 
                     {selected.failed && (

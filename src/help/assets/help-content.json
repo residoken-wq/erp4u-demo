@@ -13285,7 +13285,7 @@
       ],
       "summary": "Ghi giao dịch trực tiếp trong Tài chính. Chuẩn bị danh mục Thu hoặc Chi và thông tin người nộp hoặc người nhận.",
       "estimatedReadTime": "4 phút",
-      "updatedAt": "25/12/2026",
+      "updatedAt": "31/12/2026",
       "deepLink": {
         "label": "Tài chính (Thu/Chi)",
         "path": "/finance"
@@ -13305,8 +13305,8 @@
         },
         {
           "title": "4. Chọn cách liên kết đơn và kiểm tra phân bổ",
-          "description": "Chọn mã SO ở “Mã tham chiếu (SO, PO, Hợp đồng...)” và nhập “Số tiền”. Thu cho SO hoặc chi cho PO mặc định là “Thanh toán cho đơn (tính vào công nợ)”. Khi thu hoa hồng, chi phí ngoài hoặc ghi thưởng, chọn “Thu/chi ngoài gắn đơn (không tính công nợ)” cho một mã SO hoặc PO. Đây là mặc định khi chi cho SO hoặc thu cho PO. Phiếu ngoài vẫn vào sổ quỹ và hiện riêng trong lịch sử đơn, không phân bổ và không đổi công nợ. Khi thanh toán SO, hệ thống tự chia theo giá trị đơn. Rà từng dòng trong “Phân bổ số tiền (Nhập tay nếu cần chỉnh sửa)” sau khi đổi mã hoặc số tiền. Ví dụ, phiếu thu 500.000 ₫ có thể chia 300.000 ₫ và 200.000 ₫ cho hai đơn còn đủ công nợ.",
-          "warning": "Tổng phân bổ sau khi làm tròn đến đồng phải bằng số tiền phiếu thu, kể cả khi chỉ có một dòng. Nếu lệch, sửa số tiền từng dòng trước khi lưu. Khi khách trả vượt công nợ, mở thanh toán trên đơn để tạo Credit hoặc hoàn tiền mặt theo FIN-006."
+          "description": "Chọn mã SO ở “Mã tham chiếu (SO, PO, Hợp đồng...)” và nhập “Số tiền”. Thu cho SO hoặc chi cho PO mặc định là “Thanh toán cho đơn (tính vào công nợ)”. Khi thu hoa hồng, chi phí ngoài hoặc ghi thưởng, chọn “Thu/chi ngoài gắn đơn (không tính công nợ)” cho một mã SO hoặc PO. Đây là mặc định khi chi cho SO hoặc thu cho PO. Phiếu ngoài vẫn vào sổ quỹ và hiện riêng trong lịch sử đơn, không phân bổ và không đổi công nợ. Khi thu cho nhiều SO, hệ thống trả hết nợ đơn cũ trước rồi mới tới đơn sau. Ví dụ, thu 6.000.000 ₫ cho đơn cũ còn nợ 1.000.000 ₫ và đơn sau còn nợ 10.000.000 ₫ thì chia 1.000.000 ₫ và 5.000.000 ₫. Có thể sửa từng dòng trong “Phân bổ số tiền (Nhập tay nếu cần chỉnh sửa)”. Đổi số tiền hoặc danh sách đơn thì hệ thống chia lại từ đầu.",
+          "warning": "Tổng phân bổ phải bằng số tiền phiếu thu, kể cả khi chỉ có một dòng. Nếu lệch, sửa số tiền từng dòng trước khi lưu. Khi khách trả vượt công nợ, mở thanh toán trên đơn để tạo Credit hoặc hoàn tiền mặt theo FIN-006."
         },
         {
           "title": "5. Lưu Phiếu và quy tắc sửa/xóa",
