@@ -81,6 +81,7 @@ const FinancePage: React.FC = () => {
     const [suppliers, setSuppliers] = useState<any[]>([]); // <--- New State
     const [projects, setProjects] = useState<any[]>([]); 
     const [cashAccounts, setCashAccounts] = useState<any[]>([]);
+    const [accountsFailed, setAccountsFailed] = useState(false);
     const [unclassifiedCount, setUnclassifiedCount] = useState<number>();
     const [unclassifiedUnavailableMessage, setUnclassifiedUnavailableMessage] = useState<string | null>(null);
     const [ledgerRefreshKey, setLedgerRefreshKey] = useState<number>(0);
@@ -259,7 +260,7 @@ const FinancePage: React.FC = () => {
                 api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED&count_only=1`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
                     .catch(error => ({ data: null, unavailableMessage: classifyListError(error).unavailableMessage })),
-                api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: [] })),
+                api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: null })),
                 api.get(`/finance/cash-accounts/unclassified?count_only=1`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
                     .catch(error => ({ data: null, unavailableMessage: classifyListError(error).unavailableMessage })),
@@ -284,16 +285,20 @@ const FinancePage: React.FC = () => {
                 setUnclassifiedUnavailableMessage(resUnclass.unavailableMessage);
             }
             setCashAccounts(Array.isArray(resAccounts.data) ? resAccounts.data : []);
+            setAccountsFailed(!Array.isArray(resAccounts.data));
             setLedgerRefreshKey(k => k + 1);
         } catch (e) {
             if (request === badgeRequest.current) {
                 setCustomerState({ error: true });
                 setSupplierState({ error: true });
+                setAccountsFailed(true);
             }
             if (!isRequestTimeoutError(e)) message.error('Lỗi tải dữ liệu');
         }
         setLoading(false);
     };
+
+    const accountState = { loading, error: accountsFailed, onReload: fetchData };
 
     const fetchReport = async () => {
         try {
@@ -756,7 +761,7 @@ const FinancePage: React.FC = () => {
             render: (_: any, r: any) => (
                 <Space size={4} wrap style={{ justifyContent: 'center' }}>
                     {/* Nút Duyệt chi nhanh nếu là DRAFT */}
-                    {isPendingReceipt(r) && canUpdate && <ReceiptActions row={r} accounts={cashAccounts} onSuccess={fetchData} />}
+                    {isPendingReceipt(r) && canUpdate && <ReceiptActions row={r} accounts={cashAccounts} accountState={accountState} onSuccess={fetchData} />}
                     {!isSalesDraft(r) && r.status === 'DRAFT' && canUpdate && (
                         <Tooltip title="Duyệt phiếu chi">
                             <Button 
@@ -1923,6 +1928,7 @@ const FinancePage: React.FC = () => {
                         >
                             <CashAccountSelect
                                 accounts={cashAccounts}
+                                accountState={accountState}
                                 autoSelectDefault={!editingTransaction}
                                 disabled={Boolean(editingTransaction?.is_accounting)}
                             />
@@ -2215,7 +2221,7 @@ const FinancePage: React.FC = () => {
                             label="Quỹ / Tài khoản chi"
                             rules={[{ required: true, message: 'Vui lòng chọn quỹ/tài khoản chi' }]}
                         >
-                            <CashAccountSelect accounts={cashAccounts} autoSelectDefault />
+                            <CashAccountSelect accounts={cashAccounts} accountState={accountState} autoSelectDefault />
                         </Form.Item>
 
                         <Form.Item name="accountingInvoiceCode" label="Số hóa đơn / Phiếu đối soát liên quan">
