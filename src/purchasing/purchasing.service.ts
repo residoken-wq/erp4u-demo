@@ -1005,6 +1005,9 @@ export class PurchasingService {
             if (!allowedSources?.includes(po.status)) {
                 throw new BadRequestException('Trạng thái hiện tại không cho phép chuyển đơn mua sang trạng thái yêu cầu.');
             }
+            if (po.status === POStatus.DRAFT && !po.supplier_id && (status === POStatus.SENT || status === POStatus.CONFIRMED)) {
+                throw new BadRequestException('Đơn mua chưa có nhà cung cấp. Chọn nhà cung cấp và bấm “Lưu Thay Đổi” trước khi chuyển trạng thái.');
+            }
             if (status === POStatus.DELIVERED && po.type !== POType.OUTSOURCING) {
                 throw new BadRequestException('Đơn mua được cập nhật trạng thái giao hàng khi xác nhận phiếu nhập kho.');
             }
