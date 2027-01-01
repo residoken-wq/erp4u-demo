@@ -269,7 +269,7 @@
     "@dnd-kit/sortable": "^8.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "antd": "^5.13.0",
-    "axios": "^1.22.0",
+    "axios": "^1.23.0",
     "browser-image-compression": "^2.0.2",
     "ckeditor5": "^43.0.0",
     "clsx": "^2.1.1",
