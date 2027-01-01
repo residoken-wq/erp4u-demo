@@ -111,7 +111,8 @@
             "allowJs": true,
             "module": "commonjs",
             "target": "ES2021",
-            "esModuleInterop": true
+            "esModuleInterop": true,
+            "isolatedModules": true
           }
         }
       ]
