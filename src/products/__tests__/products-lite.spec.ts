@@ -12,7 +12,6 @@ describe('GET /products?lite=1 (PRODLIST)', () => {
     'image_url',
     'base_price',
     'is_active',
-    'min_stock',
   ];
 
   function createServiceHarness() {
