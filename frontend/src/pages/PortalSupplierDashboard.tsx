@@ -1,4 +1,5 @@
 import { newSupplierRequest } from '../utils/supplierPortalHelpers';
+import { canSupplierConfirmOrReject } from '../utils/poPortalActions';
 import { formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -182,7 +183,7 @@ const PortalSupplierDashboard: React.FC = () => {
         {
             title: 'Thao tác', key: 'actions', render: (_: any, record: any) => (
                 <Space>
-                    {['DRAFT', 'SENT'].includes(record.status) && (
+                    {canSupplierConfirmOrReject(record.status) && (
                         <Button size="small" type="primary" onClick={() => handleConfirmPO(record.uuid)}>Xác nhận</Button>
                     )}
                     {record.type === 'OUTSOURCING' && (

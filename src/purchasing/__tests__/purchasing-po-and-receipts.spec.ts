@@ -577,6 +577,23 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       await expect(service.supplierAction('uuid-60', { action: 'CONFIRM' })).rejects.toThrow(BadRequestException);
     });
 
+    it.each(['CONFIRM', 'REJECT'] as const)('blocks %s on a DRAFT order without writing to the DB', async kind => {
+      mockPoRepo.findOne.mockResolvedValue({ id: 64, po_code: 'PO-64', status: POStatus.DRAFT, items: [] });
+      mockPoRepo.update.mockClear();
+      mockPoItemRepo.save.mockClear();
+      await expect(service.supplierAction('uuid-64', { action: kind, reason: 'Demo' })).rejects.toMatchObject({
+        message: 'Đơn hàng chưa được gửi chính thức. Vui lòng liên hệ người phụ trách mua hàng.',
+      });
+      expect(mockPoRepo.update).not.toHaveBeenCalled();
+      expect(mockPoItemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('still allows REJECT on a SENT order', async () => {
+      mockPoRepo.findOne.mockResolvedValue({ id: 65, po_code: 'PO-65', status: POStatus.SENT, items: [] });
+      const res = await service.supplierAction('uuid-65', { action: 'REJECT', reason: 'Demo' });
+      expect(res.status).toBe(POStatus.CANCELLED);
+    });
+
     it('updates item progress on UPDATE_PROGRESS, transitions CONFIRMED -> ORDERED, and rejects unknown item_id', async () => {
       const poItems = [{ id: 701, quantity: 100, actual_quantity: 20, unit_price: 5000 }];
       const po = {

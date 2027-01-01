@@ -174,6 +174,8 @@ type POListOptions = {
 type QcOrderSummary = Pick<PurchaseOrder, 'id' | 'po_code' | 'type' | 'status' | 'created_at' | 'supplier_id'>
     & { supplier: Pick<PurchaseOrder['supplier'], 'id' | 'name'>; total_quantity: number };
 
+const PO_DRAFT_NOT_SENT_MESSAGE = 'Đơn hàng chưa được gửi chính thức. Vui lòng liên hệ người phụ trách mua hàng.';
+
 @Injectable()
 export class PurchasingService {
     private readonly logger = new Logger(PurchasingService.name);
@@ -1944,7 +1946,6 @@ export class PurchasingService {
         const write = async (manager: EntityManager, po: PurchaseOrder) => {
             const orders = manager.getRepository(PurchaseOrder);
             const originalStatus = po.status;
-            const awaitingConfirmation = [POStatus.DRAFT, POStatus.SENT].includes(originalStatus);
             const inProgress = [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED].includes(originalStatus);
             const items = await this.portalItems(manager, po);
             const info = po.outsourcing_delivery_info ?? {};
@@ -1952,13 +1953,15 @@ export class PurchasingService {
 
             switch (action.action) {
                 case 'CONFIRM':
-                    if (!awaitingConfirmation) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                    if (originalStatus === POStatus.DRAFT) throw new BadRequestException(PO_DRAFT_NOT_SENT_MESSAGE);
+                    if (originalStatus !== POStatus.SENT) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
                     po.status = POStatus.CONFIRMED;
                     info.confirmed_at = timestamp;
                     info.confirmed_note = action.note || null;
                     break;
                 case 'REJECT':
-                    if (!awaitingConfirmation) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                    if (originalStatus === POStatus.DRAFT) throw new BadRequestException(PO_DRAFT_NOT_SENT_MESSAGE);
+                    if (originalStatus !== POStatus.SENT) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
                     await this.assertCanCancelOrRemovePo(po.id, po.po_code, manager);
                     await this.cleanupCancelledPODrafts(po, manager);
                     po.status = POStatus.CANCELLED;

@@ -1,4 +1,5 @@
 import { poUpdatePayload } from '../utils/poUpdatePayload';
+import { PO_DRAFT_STAFF_REMINDER, showPoDraftStaffReminder } from '../utils/poPortalActions';
 import { vnCalendarDay, formatVnDate, formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Table, Tag, Button, Card, Tabs, Space, Tooltip, Popconfirm, message, Modal, Descriptions, Divider, Input, Statistic, Row, Col, InputNumber, Select, DatePicker, Form, Alert, AutoComplete, Checkbox } from 'antd';
@@ -1589,6 +1590,9 @@ const PurchasingPage: React.FC = () => {
                         onChange={(e) => setReasonText(e.target.value)}
                     />
                 </Modal>
+                {showPoDraftStaffReminder(currentPO?.status) && (
+                    <Alert type="info" showIcon style={{ marginBottom: 12 }} message={PO_DRAFT_STAFF_REMINDER} />
+                )}
                 {currentPO?.delivery_info?.short_close && (
                     <Alert
                         type="warning"
