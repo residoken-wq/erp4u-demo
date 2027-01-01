@@ -63,7 +63,9 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
       }),
       find: jest.fn().mockResolvedValue([]),
     };
+    const promoteQb: any = { update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), execute: jest.fn().mockResolvedValue({ affected: 1 }) };
     const mockCustomerRepo: any = {
+      createQueryBuilder: jest.fn(() => promoteQb),
       findOne: jest.fn().mockResolvedValue({ id: 10, name: 'Khách hàng Test 01' }),
     };
     const mockStockRepo: any = {
@@ -150,7 +152,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
       mockFinanceService,
     );
 
-    return { service, savedTransactions, assertPeriodOpenForDate, transaction: mockDataSource.transaction };
+    return { service, savedTransactions, assertPeriodOpenForDate, transaction: mockDataSource.transaction, promoteQb };
   }
 
   it.each([{}, { client_request_id: '   ' }])('37-04A: rejects POS checkout before any writes (%j)', async fields => {
@@ -214,6 +216,29 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
 
       expect(assertPeriodOpenForDate).toHaveBeenCalledWith('2026-12-01', expect.anything(), expect.anything());
       expect(savedTransactions[0].date).toBe('2026-12-01');
+    });
+  });
+
+  describe('posCheckout chuyển khách tiềm năng thành khách hàng', () => {
+    it('bán tại quầy có khách thì chuyển LEAD thành CUSTOMER trong transaction', async () => {
+      const { service, promoteQb } = createPosHarness();
+      await service.posCheckout({
+        client_request_id: 'REQ-LEAD-1', customer_id: 10,
+        items: [{ product_id: 1, quantity: 1, unit_price: 50000 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+      } as any, { id: 1, username: 'pos-test' });
+      expect(promoteQb.execute).toHaveBeenCalledTimes(1);
+      expect(promoteQb.where).toHaveBeenCalledWith('id = :id AND type = :lead', { id: 10, lead: 'LEAD' });
+    });
+
+    it('bán lẻ không có khách thì không ghi gì vào khách hàng', async () => {
+      const { service, promoteQb } = createPosHarness();
+      await service.posCheckout({
+        client_request_id: 'REQ-LEAD-2',
+        items: [{ product_id: 1, quantity: 1, unit_price: 50000 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+      } as any, { id: 1, username: 'pos-test' });
+      expect(promoteQb.execute).not.toHaveBeenCalled();
     });
   });
 

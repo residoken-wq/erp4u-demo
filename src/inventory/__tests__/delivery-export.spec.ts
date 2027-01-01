@@ -1,6 +1,9 @@
 jest.mock('../inventory-lock.helper', () => require('./mock-warehouse-locks').mockWarehouseLockQueries());
 
+jest.mock('../../customers/promote-lead', () => ({ promoteLeadToCustomer: jest.fn().mockResolvedValue(undefined) }));
+
 import { In } from 'typeorm';
+import { promoteLeadToCustomer } from '../../customers/promote-lead';
 import { InventoryService } from '../inventory.service';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
 import { BookingStatus, SalesOrderItem } from '../../sales/sales-order-item.entity';
@@ -57,6 +60,30 @@ describe('Warehouse delivery export', () => {
 
     return { service, records, deliveries, orders, finance, adjustStock, manager, bookingUpdate, items, products };
   }
+
+  it('chuyển khách tiềm năng thành khách hàng khi đơn sang PARTIAL_DELIVERY rồi DELIVERED', async () => {
+    const promote = promoteLeadToCustomer as jest.Mock;
+    promote.mockClear();
+    const { service, records, orders, manager } = setup();
+    (await orders.findOne() as any).customer_id = 7;
+
+    await service.confirmStockExport(1);
+    expect(promote).toHaveBeenCalledTimes(1);
+    expect(promote).toHaveBeenLastCalledWith(manager, 7);
+
+    records[0].status = 'COMPLETED';
+    await service.confirmStockExport(2);
+    expect(promote).toHaveBeenCalledTimes(2);
+  });
+
+  it('không chuyển khách khi xuất kho bị từ chối vì đơn đã COMPLETED', async () => {
+    const promote = promoteLeadToCustomer as jest.Mock;
+    promote.mockClear();
+    const { service, orders } = setup(SalesOrderStatus.COMPLETED);
+    (await orders.findOne() as any).customer_id = 7;
+    await expect(service.confirmStockExport(1)).rejects.toThrow();
+    expect(promote).not.toHaveBeenCalled();
+  });
 
   it('sets PARTIAL_DELIVERY, then DELIVERED after the quantities for every SKU have been exported', async () => {
     const { service, records, deliveries, orders, finance, adjustStock, manager, bookingUpdate } = setup();

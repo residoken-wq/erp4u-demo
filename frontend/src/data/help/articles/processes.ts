@@ -788,7 +788,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/BP-010-step-04-vi.png',
                 title: '4. Chốt đơn và chuyển thành khách hàng chính thức',
-                description: 'Khi khách hàng đồng ý báo giá, chọn “Chốt đơn” rồi xác nhận “Chốt” tại /sales để chuyển đổi báo giá thành đơn hàng SO chính thức theo SAL-006. Hồ sơ khách hàng tự động cập nhật lịch sử mua hàng và chuyển sang quy trình xuất kho thu tiền theo BP-001.',
+                description: 'Khi khách hàng đồng ý báo giá, chọn “Chốt đơn” rồi xác nhận “Chốt” tại /sales để chuyển đổi báo giá thành đơn hàng SO chính thức theo SAL-006. Hồ sơ khách hàng tự động cập nhật lịch sử mua hàng và chuyển sang quy trình xuất kho thu tiền theo BP-001. Khách còn là lead sẽ tự chuyển thành khách hàng khi đơn đầu tiên của họ được xác nhận, đặt cọc, bán tại quầy hoặc xuất kho giao.',
             },
         ],
     },

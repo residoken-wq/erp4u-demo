@@ -55,6 +55,7 @@ import { ProductsService } from '../products/products.service';
 import { attachAvailableStockToProducts } from '../products/booking-visibility.helper';
 import { InventoryService } from '../inventory/inventory.service';
 import { CustomersService } from '../customers/customers.service';
+import { promoteLeadToCustomer } from '../customers/promote-lead';
 import { PriceList } from './pricelist/price-list.entity';
 import { PriceListRule } from './pricelist/price-list-rule.entity';
 import { User } from '../users/entities/user.entity';
@@ -1590,6 +1591,7 @@ export class SalesService {
             });
 
             const savedOrder = await manager.getRepository(SalesOrder).save(order);
+            if (customerId) await promoteLeadToCustomer(manager, customerId);
 
             const orderItems = saleLines.map(item => manager.getRepository(SalesOrderItem).create({
                 expected_cost_snapshot: item.expected_cost_snapshot,
@@ -3105,6 +3107,22 @@ export class SalesService {
             }
 
             const saved = await orders.save(order);
+            const PROMOTING_STATUSES: SalesOrderStatus[] = [
+                SalesOrderStatus.DEPOSITED, SalesOrderStatus.IN_PRODUCTION, SalesOrderStatus.COMPLETED,
+            ];
+            const CONFIRMED_STATUSES: SalesOrderStatus[] = [
+                ...PROMOTING_STATUSES, SalesOrderStatus.PLANNED,
+                SalesOrderStatus.PARTIAL_DELIVERY, SalesOrderStatus.DELIVERED,
+            ];
+            const promoteCustomerId = data.customer_id && Number(data.customer_id) !== -1
+                ? Number(data.customer_id)
+                : (Number(data.customer_id) === -1 ? null : saved.customer_id);
+            if (manager && promoteCustomerId != null && (
+                (transition && PROMOTING_STATUSES.includes(transition)) ||
+                (isCustomerChanged && (saved.confirmed_at || CONFIRMED_STATUSES.includes(saved.status)))
+            )) {
+                await promoteLeadToCustomer(manager, promoteCustomerId);
+            }
             if (
                 hasPricingFieldChange &&
                 saved.order_code &&
@@ -3245,6 +3263,7 @@ export class SalesService {
                 order.confirmed_by_id = actor.id;
                 order.confirmed_by_name = actor.full_name || actor.username || String(actor.id);
                 await orders.save(order);
+                await promoteLeadToCustomer(manager, order.customer_id);
                 await this.systemService.logAction(
                     'SALES_ORDERS', 'CONFIRM_ORDER', 'Xác nhận đơn hàng ' + order.order_code,
                     actor.id, actor.username, String(order.id),
