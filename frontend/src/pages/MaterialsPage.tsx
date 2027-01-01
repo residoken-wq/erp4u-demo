@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { MIN_STOCK_HINT, withMinStockForSave } from '../utils/minStock';
 import { Table, Tag, Button, message, Card, Row, Col, Modal, Form, Input, InputNumber, Select, Popconfirm, Space, Divider, Tabs, Tooltip } from 'antd';
 import { ReloadOutlined, PlusOutlined, EditOutlined, DeleteOutlined, SwapOutlined, SearchOutlined } from '@ant-design/icons';
 import api from '../utils/api';
@@ -41,7 +42,7 @@ const MaterialsPage: React.FC = () => {
   const handleSave = async (values: any) => {
     if (!(editingItem ? canUpdate : canCreate)) return;
     try {
-      const payload = { ...values };
+      const payload = withMinStockForSave(values, { editing: editingItem });
       if (!canViewCost) {
         delete payload.cost_per_unit;
         delete payload.cost_price;
@@ -246,6 +247,9 @@ const MaterialsPage: React.FC = () => {
                 <Col xs={24} sm={canViewCost ? 12 : 24}><Form.Item name="quantity_in_stock" label="Số lượng Tồn (ĐVT Gốc)" style={{marginBottom:0}}><InputNumber style={{width:'100%'}} /></Form.Item></Col>
              </Row>
           </div>
+          <Form.Item name="min_stock" label="Tồn tối thiểu" extra={MIN_STOCK_HINT}>
+            <InputNumber style={{ width: '100%' }} min={0} precision={2} />
+          </Form.Item>
         </Form>
       </Modal>
     </div>

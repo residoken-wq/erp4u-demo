@@ -103,3 +103,26 @@ describe('InventoryController warehouse allowed_types enforcement', () => {
     expect(inventoryService.transferStock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('InventoryController.getLowStock', () => {
+  const getLowStock = jest.fn().mockResolvedValue({ items: [], total: 0 });
+  const controller = new InventoryController({ getLowStock } as any);
+  beforeEach(() => { getLowStock.mockClear(); });
+
+  it('dùng mặc định page 1, limit 20', async () => {
+    await controller.getLowStock();
+    expect(getLowStock).toHaveBeenCalledWith({ page: 1, limit: 20, search: undefined });
+  });
+
+  it('chuyển page, limit, search', async () => {
+    await controller.getLowStock('2', '100', 'vai');
+    expect(getLowStock).toHaveBeenCalledWith({ page: 2, limit: 100, search: 'vai' });
+  });
+
+  it.each([['0', undefined], ['abc', undefined], ['-1', undefined], [undefined, '101'], [undefined, '0'], [undefined, '1.5']])(
+    'từ chối page=%s limit=%s', async (page, limit) => {
+      await expect(controller.getLowStock(page, limit)).rejects.toMatchObject({ status: 400 });
+      expect(getLowStock).not.toHaveBeenCalled();
+    },
+  );
+});

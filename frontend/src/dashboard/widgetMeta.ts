@@ -6,7 +6,7 @@ export const WIDGET_META: WidgetMeta[] = [
     { key: 'alerts_summary', title: 'Tóm tắt cảnh báo AI', permissions: [], size: { minW: 6, minH: 1, w: 12, h: 2 } },
     { key: 'kpi_orders_today', title: 'Đơn hàng hôm nay', permissions: ['SALES'], size: { minW: 2, minH: 1, w: 3, h: 2 } },
     { key: 'kpi_revenue_month', title: 'Doanh thu tháng này', permissions: ['SALES'], size: { minW: 2, minH: 1, w: 3, h: 2 } },
-    { key: 'kpi_low_stock', title: 'Mặt hàng hết tồn', permissions: ['INVENTORY'], size: { minW: 2, minH: 1, w: 3, h: 2 } },
+    { key: 'kpi_low_stock', title: 'Hàng hết hoặc sắp hết', permissions: ['INVENTORY'], size: { minW: 2, minH: 1, w: 3, h: 2 } },
     { key: 'kpi_pending_receipts', title: 'Phiếu nhập chờ duyệt', permissions: ['INVENTORY'], size: { minW: 2, minH: 1, w: 3, h: 2 } },
     { key: 'my_tasks', title: 'Công việc của tôi', permissions: [], size: { minW: 4, minH: 3, w: 6, h: 6 } },
     { key: 'leads_care', title: 'Leads cần chăm sóc', permissions: ['SALES'], size: { minW: 4, minH: 3, w: 6, h: 6 } },

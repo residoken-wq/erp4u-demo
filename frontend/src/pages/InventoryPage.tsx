@@ -23,6 +23,7 @@ import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
 import useResponsiveModalWidth from '../hooks/useResponsiveModalWidth';
 import useMobile from '../hooks/useMobile';
+import LowStockPanel from '../components/inventory/LowStockPanel';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewGoodsReceiptModal from '../components/documents/ScanReviewGoodsReceiptModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
@@ -171,6 +172,7 @@ const InventoryPage: React.FC = () => {
     const [searchParams] = useSearchParams();
     const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'ALL_STOCKS'); // Tab chính
     const activeTabRef = useRef(activeTab);
+    const [lowStockReload, setLowStockReload] = useState(0);
     activeTabRef.current = activeTab;
     const [badgeCounts, setBadgeCounts] = useState<BadgeCountMap>(() => createInitialBadgeCounts());
     const [badgeErrors, setBadgeErrors] = useState<BadgeErrorMap>(() => createInitialBadgeErrors());
@@ -731,6 +733,7 @@ const InventoryPage: React.FC = () => {
             return;
         }
         const currentTab = activeTabRef.current;
+        if (currentTab === 'LOW_STOCK') setLowStockReload(n => n + 1);
         const activeKeys = new Set(getTabRequiredResources(currentTab, { canViewPurchasing, canViewPlanning, isProductionEnabled }));
 
         for (const key of ALL_RESOURCE_KEYS) {
@@ -1614,6 +1617,11 @@ const InventoryPage: React.FC = () => {
                             />
                         </Tabs.TabPane>
                     ))}
+
+                    {/* TAB HẾT VÀ SẮP HẾT (chỉ gọi API khi mở tab; mở lại thì tải lại) */}
+                    <Tabs.TabPane tab={<span><AlertOutlined /> Hết và sắp hết</span>} key="LOW_STOCK" destroyInactiveTabPane>
+                        <LowStockPanel reloadSignal={lowStockReload} />
+                    </Tabs.TabPane>
 
                     {/* TAB LỊCH SỬ */}
                     <Tabs.TabPane tab={<span><HistoryOutlined /> Nhật Ký GD</span>} key="HISTORY">

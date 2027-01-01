@@ -37,9 +37,8 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
   }
 
   function createStockRepo(row?: { count: string }) {
-    const qb: any = { getRawOne: jest.fn().mockResolvedValue(row) };
-    for (const m of ['select', 'groupBy', 'addGroupBy', 'having', 'limit']) qb[m] = jest.fn(() => qb);
-    return { createQueryBuilder: jest.fn(() => qb), qb };
+    const query = jest.fn().mockResolvedValue([{ total: row ? Number(row.count) : 0 }]);
+    return { manager: { query }, query };
   }
 
   function createHarness() {
@@ -154,7 +153,9 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
     const result = await controller.getStats();
 
     expect(result.inventory.lowStockItems).toBe(4);
-    expect(stockRepo.qb.having).toHaveBeenCalledWith('SUM(stock.quantity) <= 0');
+    expect(stockRepo.query).toHaveBeenCalledTimes(1);
+    expect(stockRepo.query.mock.calls[0][0]).toContain('min_stock');
+    expect(stockRepo.query.mock.calls[0][1][0]).toEqual(['KHO_LOI', 'KHO_THANH_LY', 'KHO_MAU']);
     expect(result.purchasing.pendingPO).toBe(6);
     expect(poRepo.count).toHaveBeenCalledWith({
       where: {

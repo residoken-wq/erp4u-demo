@@ -12,6 +12,7 @@
   },
   "nodeTestFiles": [
     "src/utils/__tests__/productionFigures.test.ts",
+    "src/utils/__tests__/minStock.test.ts",
     "src/utils/__tests__/designPurchase.test.ts",
     "src/utils/__tests__/exportFinanceReport.test.ts",
     "src/components/help/setupSteps.test.ts",

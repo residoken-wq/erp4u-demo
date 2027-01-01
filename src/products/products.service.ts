@@ -1,4 +1,5 @@
 import { PayloadTooLargeException, Injectable, ForbiddenException, NotFoundException, Inject, Optional, forwardRef, BadRequestException, ConflictException, OnModuleInit } from '@nestjs/common';
+import { withNormalizedMinStock } from '../common/utils/min-stock.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DeepPartial, In, SelectQueryBuilder } from 'typeorm';
 import { Product } from './product.entity';
@@ -147,7 +148,7 @@ export class ProductsService implements OnModuleInit {
         'approved_booking_stock', 'profit_margin', 'is_active', 'is_flagged',
         'unit', 'customer_description', 'processing_description', 'vat_description',
         'image_url', 'show_on_website', 'contact_for_price', 'website_price',
-        'website_sale_price', 'website_order', 'website_display_name', 'tags',
+        'website_sale_price', 'website_order', 'website_display_name', 'tags', 'min_stock',
     ];
 
     private getSchemaKey(): string {
@@ -1067,7 +1068,8 @@ export class ProductsService implements OnModuleInit {
         return product;
     }
 
-    private cleanData(data: any) {
+    private cleanData(rawData: any) {
+        const data = withNormalizedMinStock(rawData);
         const { boms, routings, logistics, components, patterns, front_color, back_color, size, logo, design, customer_description, processing_description, vat_description, tags, ...clean } = data;
 
         clean.customer_description = customer_description;
@@ -1076,6 +1078,10 @@ export class ProductsService implements OnModuleInit {
 
         if (tags !== undefined) {
             clean.tags = tags;
+        }
+
+        if (data.min_stock !== undefined) {
+            clean.min_stock = data.min_stock;
         }
 
         if (data.website_display_name !== undefined) {
