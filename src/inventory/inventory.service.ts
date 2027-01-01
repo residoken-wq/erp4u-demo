@@ -30,6 +30,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, Between, EntityManager, Not, Raw } from 'typeorm';
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
+import { promoteLeadToCustomer } from '../customers/promote-lead';
 import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
 import {
   computeReplacementExcess, describeExcess, freeReplacementError, hasFreeReplacementNote,
@@ -3744,6 +3745,7 @@ export class InventoryService {
         const status = fullyExported ? SalesOrderStatus.DELIVERED : SalesOrderStatus.PARTIAL_DELIVERY;
         if (order.status !== status) {
           await orders.save({ id: order.id, status });
+          await promoteLeadToCustomer(manager, order.customer_id ?? (delivery.sales_order as any)?.customer?.id);
           (delivery.sales_order as any).status = status;
         }
       }
