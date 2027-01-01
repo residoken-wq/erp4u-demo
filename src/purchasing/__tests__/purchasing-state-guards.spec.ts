@@ -211,6 +211,30 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
     expect(mockPoRepo.save).not.toHaveBeenCalled();
   });
 
+  describe('Supplier required when sending or confirming a draft PO', () => {
+    it.each([POStatus.SENT, POStatus.CONFIRMED])('rejects DRAFT → %s without saving when supplier is missing', async status => {
+      mockPoRepo.findOne.mockResolvedValue({ id: 15, status: POStatus.DRAFT, supplier_id: null });
+
+      await expect(service.transitionPO(15, status)).rejects.toMatchObject({
+        status: 400,
+        message: 'Đơn mua chưa có nhà cung cấp. Chọn nhà cung cấp và bấm “Lưu Thay Đổi” trước khi chuyển trạng thái.',
+      });
+      expect(mockPoRepo.save).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { from: POStatus.DRAFT, to: POStatus.SENT, supplier_id: 5 },
+      { from: POStatus.DRAFT, to: POStatus.CONFIRMED, supplier_id: 5 },
+      { from: POStatus.SENT, to: POStatus.CONFIRMED, supplier_id: null },
+      { from: POStatus.DRAFT, to: POStatus.CANCELLED, supplier_id: null },
+    ])('allows $from → $to with supplier_id=$supplier_id', async ({ from, to, supplier_id }) => {
+      mockPoRepo.findOne.mockResolvedValue({ id: 15, po_code: 'PO-15', status: from, supplier_id, items: [] });
+
+      await expect(service.transitionPO(15, to)).resolves.toMatchObject({ status: to });
+      expect(mockPoRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 15, status: to }));
+    });
+  });
+
   describe('PO cancellation and draft cleanup', () => {
     it('cancels a PO with a confirmed receipt and clears only its drafts', async () => {
       const po = { id: 15, po_code: 'PO-15', status: POStatus.PARTIAL_DELIVERED, pfo_id: 77, paid_amount: 50000, items: [] };

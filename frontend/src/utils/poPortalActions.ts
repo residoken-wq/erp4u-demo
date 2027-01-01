@@ -10,3 +10,6 @@ export const canSupplierConfirmOrReject = (status?: string | null): boolean => s
 export const showPoDraftNotice = (status?: string | null): boolean => status === 'DRAFT';
 
 export const showPoDraftStaffReminder = (status?: string | null): boolean => status === 'DRAFT';
+
+export const draftNeedsSupplier = (status?: string | null, supplierId?: number | null): boolean =>
+    status === 'DRAFT' && !supplierId;

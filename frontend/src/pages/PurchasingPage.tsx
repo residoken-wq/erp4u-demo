@@ -1,5 +1,5 @@
 import { poUpdatePayload } from '../utils/poUpdatePayload';
-import { PO_DRAFT_STAFF_REMINDER, showPoDraftStaffReminder } from '../utils/poPortalActions';
+import { draftNeedsSupplier, PO_DRAFT_STAFF_REMINDER, showPoDraftStaffReminder } from '../utils/poPortalActions';
 import { vnCalendarDay, formatVnDate, formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Table, Tag, Button, Card, Tabs, Space, Tooltip, Popconfirm, message, Modal, Descriptions, Divider, Input, Statistic, Row, Col, InputNumber, Select, DatePicker, Form, Alert, AutoComplete, Checkbox } from 'antd';
@@ -740,6 +740,7 @@ const PurchasingPage: React.FC = () => {
     };
 
     const canCreateReceipt = canCreateInventory || canUpdate;
+    const missingDraftSupplier = draftNeedsSupplier(currentPO?.status, currentPO?.supplier?.id ?? currentPO?.supplier_id);
     const receiptStatusBlocked = canCreateInventory
         ? ['CANCELLED', 'COMPLETED'].includes(currentPO?.status)
         : !['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO?.status);
@@ -1624,22 +1625,25 @@ const PurchasingPage: React.FC = () => {
                         />
                     </Descriptions.Item>
                     <Descriptions.Item label="Trạng thái">
-                        <Select
-                            style={{ width: 150 }}
-                            value={currentPO?.status || 'DRAFT'}
-                            disabled={!canUpdate}
-                            onChange={(status) => handleStatusChange(currentPO.id, status)}
-                            options={[
-                                { value: 'DRAFT', disabled: true, label: 'Nháp' },
-                                { value: 'SENT', disabled: currentPO?.status !== 'DRAFT', label: 'Đã gửi NCC' },
-                                { value: 'CONFIRMED', disabled: !['DRAFT', 'SENT'].includes(currentPO?.status), label: 'NCC xác nhận' },
-                                { value: 'ORDERED', disabled: currentPO?.status !== 'CONFIRMED', label: 'Đã đặt hàng' },
-                                { value: 'PARTIAL_DELIVERED', disabled: true, label: <><ClockCircleOutlined /> Giao 1 phần</> },
-                                { value: 'DELIVERED', disabled: currentPO?.type !== 'OUTSOURCING' || !['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO.status), label: <><CheckCircleOutlined /> Đã giao đủ</> },
-                                { value: 'COMPLETED', disabled: currentPO?.status !== 'DELIVERED', label: <><DollarOutlined /> Đã thanh toán</> },
-                                { value: 'CANCELLED', disabled: !['DRAFT', 'SENT', 'CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO?.status), label: <><CloseCircleOutlined /> Đã hủy</> },
-                            ]}
-                        />
+                        <Space direction="vertical" size={4}>
+                            <Select
+                                style={{ width: 150 }}
+                                value={currentPO?.status || 'DRAFT'}
+                                disabled={!canUpdate}
+                                onChange={(status) => handleStatusChange(currentPO.id, status)}
+                                options={[
+                                    { value: 'DRAFT', disabled: true, label: 'Nháp' },
+                                    { value: 'SENT', disabled: missingDraftSupplier || currentPO?.status !== 'DRAFT', label: 'Đã gửi NCC' },
+                                    { value: 'CONFIRMED', disabled: missingDraftSupplier || !['DRAFT', 'SENT'].includes(currentPO?.status), label: 'NCC xác nhận' },
+                                    { value: 'ORDERED', disabled: currentPO?.status !== 'CONFIRMED', label: 'Đã đặt hàng' },
+                                    { value: 'PARTIAL_DELIVERED', disabled: true, label: <><ClockCircleOutlined /> Giao 1 phần</> },
+                                    { value: 'DELIVERED', disabled: currentPO?.type !== 'OUTSOURCING' || !['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO.status), label: <><CheckCircleOutlined /> Đã giao đủ</> },
+                                    { value: 'COMPLETED', disabled: currentPO?.status !== 'DELIVERED', label: <><DollarOutlined /> Đã thanh toán</> },
+                                    { value: 'CANCELLED', disabled: !['DRAFT', 'SENT', 'CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO?.status), label: <><CloseCircleOutlined /> Đã hủy</> },
+                                ]}
+                            />
+                            {missingDraftSupplier && <div>Chọn nhà cung cấp và lưu trước khi gửi đơn.</div>}
+                        </Space>
                     </Descriptions.Item>
                     <Descriptions.Item label="Tiền hàng">
                         <b>{modalPoTotals.preVatAmount.toLocaleString()} ₫</b>
