@@ -7788,7 +7788,7 @@
         {
           "image": "/help/screenshots/INV-011-step-01-vi.png",
           "title": "1. Lấy liên kết của PO",
-          "description": "Nhân viên mua hàng mở chi tiết PO, chuyển “Trạng thái” từ “Nháp” sang “Đã gửi NCC”, rồi bấm “Link cổng PO” → “Sao chép link” và gửi cho nhà cung cấp. Khi đơn còn nháp, nhà cung cấp mở link xem được đơn nhưng chưa xác nhận hoặc từ chối được. Link của đơn đang thực hiện dùng được đến khi đơn hoàn tất (sau khi giao đủ, hoàn tất hoặc hủy, link hết hạn khi đã quá 180 ngày từ lúc tạo). Người có quyền sửa mua hàng có thể chọn “Tạo link mới” trong cùng menu; khi xác nhận, link cũ mất hiệu lực ngay.",
+          "description": "Nhân viên mua hàng mở chi tiết PO, chọn nhà cung cấp và bấm “Lưu Thay Đổi”. Sau đó, chuyển “Trạng thái” từ “Nháp” sang “Đã gửi NCC”, rồi bấm “Link cổng PO” → “Sao chép link” và gửi cho nhà cung cấp. Khi đơn còn nháp, nhà cung cấp mở link xem được đơn nhưng chưa xác nhận hoặc từ chối được. Link của đơn đang thực hiện dùng được đến khi đơn hoàn tất (sau khi giao đủ, hoàn tất hoặc hủy, link hết hạn khi đã quá 180 ngày từ lúc tạo). Người có quyền sửa mua hàng có thể chọn “Tạo link mới” trong cùng menu; khi xác nhận, link cũ mất hiệu lực ngay.",
           "warning": "Khi mở link đã hết hạn, trang cổng hiển thị màn hình “Đường dẫn đã hết hạn” và hướng dẫn liên hệ người phụ trách mua hàng để nhận link mới."
         },
         {
