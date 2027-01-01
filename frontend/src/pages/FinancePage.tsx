@@ -797,7 +797,7 @@ const FinancePage: React.FC = () => {
             ),
         },
         {
-            title: 'Hạch Toán', align: 'center' as const, width: 95,
+            title: 'Hạch Toán', align: 'center' as const, width: 135,
             render: (_: any, r: any) => r.is_accounting
                 ? <Tag color="purple" icon={<FileTextOutlined />}>Đã HT</Tag>
                 : <Button size="small" disabled={r.status !== 'COMPLETED'} icon={<FileTextOutlined />} onClick={() => handleOpenAccounting(r)}>Hạch toán</Button>
@@ -1209,7 +1209,7 @@ const FinancePage: React.FC = () => {
                                 <Table
                                     dataSource={filteredTransactions.filter(t => t.type === 'INCOME' && (!pendingOnly || isPendingReceipt(t)))}
                                     columns={columnsTrans('INCOME')}
-                                    scroll={{ x: 1350 }}
+                                    scroll={{ x: 1530 }}
                                     rowKey="id" loading={loading}
                                     pagination={pageSize >= 999999 ? false : { pageSize: pageSize, showSizeChanger: false }}
                                 />
@@ -1316,7 +1316,7 @@ const FinancePage: React.FC = () => {
                                 <Table
                                     dataSource={filteredExpenseTransactions}
                                     columns={columnsTrans('EXPENSE')}
-                                    scroll={{ x: 1300 }}
+                                    scroll={{ x: 1480 }}
                                     rowKey="id" 
                                     loading={loading}
                                     pagination={pageSize >= 999999 ? false : { pageSize: pageSize, showSizeChanger: false }}
