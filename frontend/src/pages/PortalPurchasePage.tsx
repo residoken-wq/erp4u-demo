@@ -5,13 +5,14 @@ import React, { useEffect, useState } from 'react';
 import SafeHtml from '../components/common/SafeHtml';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
-import { Spin, Result, Button, message, Modal, Descriptions, Table, Tag, Typography, Form, Input, InputNumber, Steps, Card, Divider, Timeline, Space, Row, Col, Statistic } from 'antd';
+import { Spin, Result, Alert, Button, message, Modal, Descriptions, Table, Tag, Typography, Form, Input, InputNumber, Steps, Card, Divider, Timeline, Space, Row, Col, Statistic } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined, SendOutlined, TruckOutlined, ExclamationCircleOutlined, ClockCircleOutlined, BarChartOutlined, PrinterOutlined, DownOutlined } from '@ant-design/icons';
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import { handlePrintPO } from '../utils/printPurchasingTemplate';
 import { buildPortalPurchasePrintHtml } from '../utils/portalPrintHtml';
 import { extractPortalExpiredMessage } from '../utils/portalLinkHelper';
+import { canSupplierConfirmOrReject, PO_DRAFT_NOT_SENT_NOTICE, showPoDraftNotice } from '../utils/poPortalActions';
 import useMobile from '../hooks/useMobile';
 import {
     computePortalPurchaseTotals, newSupplierRequest, portalAmountRows, portalAmountHtml,
@@ -281,11 +282,14 @@ const PortalPurchasePage: React.FC = () => {
             </div>
 
             {/* ACTION BUTTONS */}
-            {isActive && (
+            {isActive && showPoDraftNotice(data.status) && (
+                <Alert type="info" showIcon message={PO_DRAFT_NOT_SENT_NOTICE} style={{ marginBottom: 24 }} />
+            )}
+            {isActive && !showPoDraftNotice(data.status) && (
                 <div style={{ background: '#fff', borderRadius: 12, padding: '20px 32px', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', marginBottom: 24 }}>
                     <Divider orientation="left" style={{ fontSize: 14, marginTop: 0 }}>Thao tác</Divider>
                     <Space size={12} wrap>
-                        {['DRAFT', 'SENT'].includes(data.status) && (
+                        {canSupplierConfirmOrReject(data.status) && (
                             <>
                                 <Button type="primary" size="large" icon={<CheckCircleOutlined />} onClick={handleConfirm} loading={actionLoading}>
                                     Xác nhận đơn hàng
