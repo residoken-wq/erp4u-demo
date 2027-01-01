@@ -207,6 +207,7 @@ jobs:
         env:
           DB_DATABASE: erp4u_ci
           DB_AUTO_MIGRATE: 'false'
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run test:int
 
       - name: Smoke boot
